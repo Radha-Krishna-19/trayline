@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Secrets: never commit. .env.example is committed instead.
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+coverage/
+
+# Test / tooling output
+playwright-report/
+test-results/
+*.log
+npm-debug.log*
+
+# Editor / OS junk
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Private planning + AI instructions (local only)
+CLAUDE.md
+PLAN.md
+private/
+.claude/settings.local.json
