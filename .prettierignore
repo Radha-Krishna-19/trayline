@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+coverage/
+package-lock.json
+
+# Hand-written planning docs: keep my own formatting
+SPEC.md
+CLAUDE.md
+PLAN.md
+private/
