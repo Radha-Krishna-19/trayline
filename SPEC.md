@@ -105,8 +105,8 @@ Index every query path. Prices are integers. Order items are snapshots, so later
 - **Repo:** npm workspaces monorepo
   ```
   trayline/
-    apps/api/      Express 5, Mongoose 8, Zod, Socket.IO, pino, helmet, express-rate-limit
-    apps/web/      React 19, Vite, React Router, TanStack Query, Tailwind CSS v4, Radix UI primitives, Framer Motion
+    apps/api/      Express 5, Mongoose 9, Zod, Socket.IO, pino, helmet, express-rate-limit
+    apps/web/      React 19, Vite, React Router, TanStack Query, Tailwind CSS v4, Radix UI primitives, Motion (formerly Framer Motion)
     packages/shared/  Zod schemas + constants shared by api and web
     .github/workflows/
     SPEC.md README.md
