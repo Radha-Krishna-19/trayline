@@ -13,6 +13,8 @@ export const registerSchema = z.strictObject({
   name,
   email,
   password,
+  // DPDP Act: sign-up needs explicit consent to the privacy notice (a ticked box, not pre-ticked).
+  acceptPrivacy: z.literal(true, { message: 'You must accept the privacy notice' }),
 });
 
 /** Login is per org, because the same email can exist in two orgs (SPEC §5). */

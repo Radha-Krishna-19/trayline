@@ -1,0 +1,195 @@
+import { randomUUID } from 'node:crypto';
+import { ROLES } from '@trayline/shared';
+import { Org, User, RefreshToken } from '../models/index.js';
+import { AppError } from '../lib/AppError.js';
+import {
+  hashPassword,
+  verifyPassword,
+  burnTimeVerify,
+  weakPasswordReason,
+} from '../lib/password.js';
+import { signAccessToken, newRefreshToken, hashToken, REFRESH_TTL_SECONDS } from '../lib/tokens.js';
+
+// A refresh that arrives this soon after its token was rotated is almost
+// certainly two tabs refreshing at once, not theft. Refuse it quietly.
+const ROTATION_GRACE_MS = 10_000;
+
+// ONE message for every login failure, so attackers can't tell
+// "no such email" from "wrong password" from "account disabled".
+const invalidCredentials = () =>
+  new AppError({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+const sessionInvalid = () =>
+  new AppError({ status: 401, code: 'SESSION_INVALID', message: 'Please sign in again' });
+
+/** The safe, client-facing view of a user (never the hash). */
+export function publicUser(user, org) {
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email ?? null,
+    kind: user.kind,
+    role: user.role,
+    vendorId: user.vendorId?.toString() ?? null,
+    emailVerified: user.emailVerified,
+    org: { id: org._id.toString(), name: org.name, slug: org.slug, type: org.type },
+  };
+}
+
+/**
+ * @param {object} deps
+ * @param {{ JWT_ACCESS_SECRET: string, BCRYPT_ROUNDS: number }} deps.env
+ * @param {import('pino').Logger} deps.logger
+ * @param {() => Date} [deps.now] injectable clock (tests control time)
+ */
+export function createAuthService({ env, logger, now = () => new Date() }) {
+  async function findActiveOrg(slug) {
+    const org = await Org.findOne({ slug });
+    return org?.isActive ? org : null;
+  }
+
+  /** Issue a new access token + refresh token (same family when rotating). */
+  async function startSession(user, family = randomUUID()) {
+    const refreshToken = newRefreshToken();
+    await RefreshToken.create({
+      userId: user._id,
+      orgId: user.orgId,
+      tokenHash: hashToken(refreshToken),
+      family,
+      expiresAt: new Date(now().getTime() + REFRESH_TTL_SECONDS * 1000),
+    });
+    const accessToken = await signAccessToken(
+      { userId: user._id.toString(), orgId: user.orgId.toString() },
+      env.JWT_ACCESS_SECRET,
+    );
+    return { accessToken, refreshToken };
+  }
+
+  async function revokeFamily(family, reason) {
+    await RefreshToken.updateMany(
+      { family, revokedAt: null },
+      { $set: { revokedAt: now(), revokedReason: reason } },
+    );
+  }
+
+  return {
+    /**
+     * Self-sign-up as a CUSTOMER. Always answers the same way whether or not
+     * the email already exists (no user enumeration).
+     */
+    async register({ orgSlug, name, email, password }) {
+      const org = await findActiveOrg(orgSlug);
+      if (!org) {
+        throw new AppError({
+          status: 404,
+          code: 'ORG_NOT_FOUND',
+          message: 'Organisation not found',
+        });
+      }
+      const joinedVia = org.selfSignupRoute(email);
+      if (!joinedVia) {
+        throw new AppError({
+          status: 403,
+          code: 'SIGNUP_NOT_ALLOWED',
+          message: "Sign-up with this email isn't open for this organisation",
+        });
+      }
+      const weak = weakPasswordReason(password, { email, name });
+      if (weak) throw new AppError({ status: 400, code: 'WEAK_PASSWORD', message: weak });
+
+      const passwordHash = await hashPassword(password, env.BCRYPT_ROUNDS);
+      try {
+        await User.create({
+          orgId: org._id,
+          name,
+          email,
+          passwordHash,
+          role: ROLES.CUSTOMER, // never from the request
+          joinedVia,
+          consentAt: now(),
+        });
+      } catch (err) {
+        if (err.code !== 11000) throw err; // 11000 = duplicate key: email already registered
+        logger.info({ orgId: org._id }, 'Sign-up attempt for an existing email');
+        // Phase 4B: email the existing user "someone tried to sign up with your address".
+      }
+      // Phase 4B sends the verification email here.
+    },
+
+    /** @returns {Promise<{ user: object, accessToken: string, refreshToken: string }>} */
+    async login({ orgSlug, email, password }) {
+      const org = await findActiveOrg(orgSlug);
+      const user = org
+        ? await User.findOne({ orgId: org._id, email, kind: 'member' }).select('+passwordHash')
+        : null;
+
+      if (!user) {
+        await burnTimeVerify(password); // same response time as a wrong password
+        throw invalidCredentials();
+      }
+      const passwordOk = await verifyPassword(password, user.passwordHash);
+      if (!passwordOk || user.status !== 'active') throw invalidCredentials();
+
+      user.lastLoginAt = now();
+      await user.save();
+      const tokens = await startSession(user);
+      return { user: publicUser(user, org), ...tokens };
+    },
+
+    /**
+     * Rotate: trade a valid refresh token for a NEW pair. The old one dies.
+     * Reusing a dead (rotated) token = theft → the whole family is revoked.
+     */
+    async refresh(rawToken) {
+      if (!rawToken) throw sessionInvalid();
+      const tokenHash = hashToken(rawToken);
+      const at = now();
+
+      // Atomic "claim": only ONE request can flip revokedAt from null to now.
+      const claimed = await RefreshToken.findOneAndUpdate(
+        { tokenHash, revokedAt: null, expiresAt: { $gt: at } },
+        { $set: { revokedAt: at, revokedReason: 'rotated' } },
+      );
+
+      if (!claimed) {
+        const known = await RefreshToken.findOne({ tokenHash });
+        if (known?.revokedReason === 'rotated') {
+          const sinceRotation = at.getTime() - known.revokedAt.getTime();
+          if (sinceRotation > ROTATION_GRACE_MS) {
+            logger.warn({ userId: known.userId, family: known.family }, 'Refresh token reuse');
+            await revokeFamily(known.family, 'reuse');
+          }
+        }
+        throw sessionInvalid();
+      }
+
+      const [user, org] = await Promise.all([
+        User.findOne({ _id: claimed.userId, orgId: claimed.orgId }),
+        Org.findById(claimed.orgId),
+      ]);
+      if (!user || user.status !== 'active' || !org?.isActive) {
+        await revokeFamily(claimed.family, 'disabled');
+        throw sessionInvalid();
+      }
+
+      const tokens = await startSession(user, claimed.family);
+      return { user: publicUser(user, org), ...tokens };
+    },
+
+    /** End this device's session. Safe to call with a missing or dead token. */
+    async logout(rawToken) {
+      if (!rawToken) return;
+      await RefreshToken.updateOne(
+        { tokenHash: hashToken(rawToken), revokedAt: null },
+        { $set: { revokedAt: now(), revokedReason: 'logout' } },
+      );
+    },
+
+    /** End every session of this user (all devices). */
+    async logoutEverywhere(userId) {
+      await RefreshToken.updateMany(
+        { userId, revokedAt: null },
+        { $set: { revokedAt: now(), revokedReason: 'logout' } },
+      );
+    },
+  };
+}

@@ -5,6 +5,7 @@
 export const ROLES = Object.freeze({
   PLATFORM_ADMIN: 'platform_admin',
   ORG_ADMIN: 'org_admin',
+  FRONT_DESK: 'front_desk', // hospitals: can only manage patient passes
   VENDOR_MANAGER: 'vendor_manager',
   KITCHEN_STAFF: 'kitchen_staff',
   CUSTOMER: 'customer',
@@ -29,8 +30,55 @@ export const ORG_TYPES = Object.freeze([
   'office',
   'hospital',
   'foodcourt',
+  'restaurant',
   'event',
   'other',
+]);
+
+/** Org types where anyone may sign up by default (restaurants, and hospital visitors). */
+export const OPEN_SIGNUP_TYPES = Object.freeze(['restaurant', 'foodcourt', 'event', 'hospital']);
+
+/** Org lifecycle: new orgs wait for platform-admin approval. */
+export const ORG_STATUS = Object.freeze({
+  PENDING: 'pending',
+  ACTIVE: 'active',
+  SUSPENDED: 'suspended',
+});
+
+/**
+ * Public email providers. These can never be an org's "allowed domain",
+ * otherwise anyone in the world could join a college as a student.
+ */
+export const PUBLIC_EMAIL_DOMAINS = Object.freeze([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.in',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'aol.com',
+  'proton.me',
+  'protonmail.com',
+  'rediffmail.com',
+  'zoho.com',
+  'yandex.com',
+  'gmx.com',
+  'mail.com',
+]);
+
+/** Hospital diet codes, set by clinical staff on a patient pass. Never a diagnosis. */
+export const DIET_CODES = Object.freeze([
+  'normal',
+  'diabetic',
+  'soft',
+  'liquid',
+  'low_salt',
+  'renal',
+  'nil_by_mouth',
 ]);
 
 /** Allergen and diet tags on menu items (SPEC.md §4.2). */
@@ -46,7 +94,7 @@ export const DIET_TAGS = Object.freeze([
 ]);
 
 /** Payment is mocked in v1 (SPEC.md §4.12). */
-export const PAYMENT_METHODS = Object.freeze(['counter', 'test_payment']);
+export const PAYMENT_METHODS = Object.freeze(['counter', 'test_payment', 'patient_account']);
 export const PAYMENT_STATUS = Object.freeze(['pending', 'paid', 'refunded']);
 
 /** Limits shared by API validation and web forms. */

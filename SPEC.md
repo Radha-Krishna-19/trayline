@@ -3,6 +3,8 @@
 ## 1. Product
 Trayline lets any organisation (college, office, hospital, food court, event) run food **pre-order and pickup** across its kitchens. Customers order ahead, pick a pickup slot, and collect without queuing. Each organisation is fully isolated from every other.
 
+**Principle:** Trayline is a pre-order lane **next to** the counter, never a replacement. The software enforces what must never go wrong (isolation, auth, prices, diet codes, capacity, stock, idempotency); staff handle every other exception at the counter through **logged overrides**. If Trayline is down, the kitchen works the old way.
+
 **Users:** students and employees (customers), patients (customers in a hospital org), kitchen staff, vendor managers, organisation admins, and me (platform admin).
 
 ## 2. Multi-tenancy (the core rule)
@@ -13,25 +15,35 @@ Trayline lets any organisation (college, office, hospital, food court, event) ru
 - Cross-org access returns **404** (not 403), so we don't leak that the resource exists.
 - Tests must include IDOR attempts: a user from org A tries to read/update org B's vendor, menu item and order → must fail.
 
-**Joining an org:**
-- [v1] **Email-domain auto-join:** an org admin sets allowed domains (e.g. `cb.students.amrita.edu`); signing up with a matching email joins that org as a customer after email verification.
-- [v1] **Invite links:** admins/managers create invites (role + expiry + max uses, token stored hashed).
-- [v1] **Public QR menu:** `/o/:orgSlug/v/:vendorSlug` shows the menu without login if the org allows public browsing. Ordering requires login.
-- Hospital orgs: public browsing off by default; patients join only by invite.
+**Joining an org:** three independent switches per org. Self-sign-up always gives the **customer** role; staff roles come only from invites.
+- [v1] **Email-domain auto-join:** `allowedEmailDomains` (exact match only, e.g. `cb.students.amrita.edu`). Public email domains (gmail, yahoo, outlook…) are rejected as org domains. Customers must verify their email before their first order.
+- [v1] **Open sign-up:** `openSignup` lets anyone with any email join as a customer. Default **on** for restaurant/foodcourt/event and hospital (for visitors), **off** for college/office.
+- [v1] **Invite links:** admins/managers create invites (role + expiry + max uses, token stored hashed). Always available.
+- [v1] **Patient pass (hospitals):** a front-desk user enters UHID, name, ward/bed and expected discharge date; Trayline prints a QR pass that logs the patient (or attendant) in with no email or password, on at most 2 devices. It expires at discharge, the desk can reissue it (which revokes the old one), and the account is disabled at discharge.
+- [v1] **Public QR menu:** `/o/:orgSlug/v/:vendorSlug` shows the menu without login if the org allows public browsing. Ordering requires login. Every page clearly shows the Trayline domain + verified org name (against fake QR stickers).
+- [v1] **Patient diet safety:** each patient pass carries a **diet code** chosen by the hospital's clinical staff (normal, diabetic, soft, liquid, low_salt, renal, **nil_by_mouth**). Vendors mark which diet codes each menu item suits. **The server enforces it at checkout**: a patient-pass account cannot order an unsuitable item, and nil_by_mouth blocks ordering entirely. Trayline stores the diet code only, never the diagnosis.
+- [v1] **Hospital visitors** (relatives) are ordinary customers via open sign-up, with their own accounts and no diet limits. They never order through a patient's pass.
+- [v1] **Patients who can't order themselves:** the attendant uses the patient pass on their own phone (max 2 devices), or ward staff (front_desk role) place the order **on the patient's behalf**. Diet rules still apply, and the order records who placed it for whom.
+- [v1] **Visitors in any org** (parents at a college, guests at an office): `openSignup` is the "visitors can sign up" switch, available to every org and toggled any time (e.g. on for an open day). Every user records `joinedVia` (domain / open / invite / patient_pass), so admins see visitors separately and can disable them in bulk. Guest checkout without an account is [v2].
+- Defaults by type: **college/office** → domains, public menu on · **hospital** → domains for staff + patient passes + open sign-up for visitors (admin can turn it off), public menu off · **restaurant/foodcourt/event** → open sign-up, public menu on.
+
+**Org lifecycle:** [v1] new orgs start **pending** until a platform admin approves them (stops fake orgs); slugs can't change after creation (printed QR codes must keep working); orgs can be **suspended**. One org per campus.
 
 ## 3. Roles and permissions [v1]
-| Action | platform_admin | org_admin | vendor_manager | kitchen_staff | customer |
-|---|---|---|---|---|---|
-| Create org | ✓ (or self-serve signup) | | | | |
-| Org settings, domains, branding | | ✓ own org | | | |
-| Invite users | | ✓ any role in org | ✓ kitchen_staff for own vendor | | |
-| Create/edit vendors | | ✓ | own vendor only | | |
-| Menu, stock, hours | | ✓ | own vendor | stock toggle only | |
-| See/advance orders | | ✓ all in org | own vendor | own vendor | own orders only |
-| Verify pickup OTP | | ✓ | ✓ | ✓ | |
-| Place orders | | | | | ✓ |
-| Analytics | | ✓ org-wide | own vendor | | own spending |
-A user belongs to exactly one org in v1 (multi-org membership is [v3]).
+| Action | platform_admin | org_admin | front_desk | vendor_manager | kitchen_staff | customer |
+|---|---|---|---|---|---|---|
+| Create org / approve org | ✓ (self-serve sign-up creates a *pending* org) | | | | | |
+| Org settings, domains, branding | | ✓ own org | | | | |
+| Invite users | | ✓ any role in org | | ✓ kitchen_staff for own vendor | | |
+| Create / reissue / end patient passes; order on a patient's behalf | | ✓ | ✓ (nothing else) | | | |
+| Create/edit vendors | | ✓ | | own vendor only | | |
+| Menu, stock, hours, pause orders | | ✓ | | own vendor | stock toggle + pause only | |
+| See/advance orders | | ✓ all in org | | own vendor | own vendor | own orders only |
+| Verify pickup OTP / override with reason | | ✓ | | ✓ | ✓ | |
+| Place orders | | | | | | ✓ |
+| Analytics | | ✓ org-wide | | own vendor | | own spending |
+| Disable users | | ✓ (never the last active org admin) | | own vendor's staff | | |
+A user belongs to exactly one org in v1 (multi-org membership is [v3]). The first platform admin is created by a one-off CLI script, never through the API. Disabling a user or changing their role takes effect on the **next request** (the API re-checks the user in the database on every request).
 
 ## 4. Features
 ### v1
@@ -51,8 +63,29 @@ A user belongs to exactly one org in v1 (multi-org membership is [v3]).
 14. **Basic analytics** (org admin + vendor manager): revenue, order count, average order value, top items, orders per hour.
 15. **Email:** verification, invites, password reset (dev: logged to console or Ethereal; prod: a provider such as Resend).
 
+#### v1 additions from the gap review (29 Nov 2026; full list in a private gap review)
+16. **Overnight hours:** an opening window may cross midnight (e.g. 22:00–02:00 for 24-hour hospital canteens).
+17. **Pause new orders** button per vendor (kitchen overwhelmed); **undo** a status change within 10 s.
+18. **Checkout re-checks the cart:** changed prices are shown before confirming; deleted or sold-out lines are rejected with a clear message.
+19. **Abuse limits:** max **3 active orders** per customer; no-shows are counted (blocking after N no-shows is v2).
+20. **Order notes:** plain text, max 140 characters.
+21. **Pickup without OTP** (phone died): staff override with order number + name + a **required reason**, written to the audit trail.
+22. **Payment method "bill to patient account"** for hospitals (mocked like the others); staff mark counter payments as paid at collection.
+23. **Veg / non-veg symbol** (FSSAI-style green/brown mark); optional vendor **FSSAI licence number** shown on the menu; "allergen info is provided by the vendor" note. Prices are shown tax-inclusive.
+24. **Privacy (DPDP Act 2023):** privacy notice + consent checkbox at sign-up; "delete my account" (orders are anonymised, not deleted); users must be 18+ (schools out of scope); hospitals store **diet codes only, never diagnoses**, and there is no integration with the hospital's own systems.
+25. **Kitchen screen** keeps the tablet awake (Screen Wake Lock); per-user cap on live connections.
+
 ### v2
 - Real ETA ("ready in ~8 min") from a moving average of actual prep times
+- **Counter-sale button** on the kitchen screen: walk-in sales deduct the same stock (until then, staff adjust stock or mark items sold out by hand)
+- Outage fallback: the kitchen screen can print/export today's orders
+- **Delivery to ward/bed** (moved from v3) and **Tamil UI** for hospitals (moved from v3)
+- Item variants/add-ons, combos, per-category time windows (breakfast menu)
+- Guest checkout, disposable-email block list, CAPTCHA on sign-up
+- Block customers after repeated no-shows; partial fulfilment when an item runs out
+- Weighted slot capacity (a biryani takes longer than a coffee)
+- Nightly database backups (Atlas free tier has none), Sentry error monitoring, migration scripts, JWT key rotation
+- Org offboarding (suspend → export → delete) and data-retention clean-up
 - Subscriptions / pre-orders for tomorrow (hostel mess, office lunch) via scheduled jobs
 - **Dietitian role + patient diet profiles** (restrictions, calorie/protein targets) with strict access rules and audit logs; menus auto-flag unsafe items
 - **0/1 knapsack meal planner:** the best combination within budget and diet restrictions that maximizes protein (or meets a calorie target). Written by me.
@@ -65,9 +98,12 @@ A user belongs to exactly one org in v1 (multi-org membership is [v3]).
 
 ### v3
 - Prepaid wallet / payroll deduction
-- Delivery to ward/bed/desk (new fulfilment mode)
+- Delivery to desk (offices)
+- Phone/SMS login (paid provider + India DLT registration), WhatsApp notifications
+- Real payments with per-vendor payouts (needs RBI-compliant payment aggregator), GST invoices
+- Printed kitchen tickets, multiple stations per kitchen
 - Installable PWA with offline menu browsing
-- Tamil/Hindi UI
+- Hindi UI
 - Razorpay (test mode)
 - One user in multiple orgs
 
@@ -75,8 +111,10 @@ A user belongs to exactly one org in v1 (multi-org membership is [v3]).
 AI chatbot, gamification/loyalty points, social feeds. These are filler I couldn't defend.
 
 ## 5. Data model (starting point; refine in Phase 3)
-- **Org:** name, slug (unique), type (college/office/hospital/foodcourt/event/other), timezone, allowedEmailDomains[], publicBrowsing, branding{}, createdAt
-- **User:** orgId, name, email (unique per org), passwordHash, role, vendorId (for vendor staff), emailVerified, status, lastLoginAt
+- **Org:** name, slug (unique, immutable), type (college/office/hospital/foodcourt/event/restaurant/other), status (pending/active/suspended), timezone, allowedEmailDomains[], openSignup, publicBrowsing, branding{}, createdAt
+- **User:** orgId, kind (member/patient), joinedVia (domain/open/invite/patient_pass), name, email (unique per org; absent for patients), passwordHash, role, vendorId (for vendor staff), emailVerified, status, consentAt, lastLoginAt, noShowCount
+- **PatientPass:** orgId, userId, uhid, ward, bed, dietCode, dischargeAt, tokenHash, deviceCount, revokedAt, createdBy
+- **MenuItem** also gets `suitableDiets[]` (diet codes this item is safe for)
 - **Vendor:** orgId, name, slug (unique per org), description, image, hours[] (day, open, close), holidays[], slotMinutes, slotCapacity, minLeadMinutes, isActive
 - **MenuItem:** orgId, vendorId, name, description, pricePaise, imageUrl, category, isVeg, tags[], dailyStock, stockLeft, stockResetAt, isAvailable
 - **SlotBooking:** orgId, vendorId, slotStart, count (unique index on vendorId + slotStart)
@@ -88,7 +126,10 @@ Index every query path. Prices are integers. Order items are snapshots, so later
 ## 6. Security requirements (must all pass the hardening review)
 - Passwords: bcrypt (cost 12), min length 10, checked against common passwords.
 - Auth: short-lived access JWT (15 min) + rotating refresh token (7 days, stored hashed, reuse detection revokes the family). Both in **httpOnly, Secure, SameSite** cookies. Never localStorage.
-- CSRF protection for cookie-auth state-changing requests (SameSite plus a double-submit token or Origin check).
+- CSRF protection for cookie-auth state-changing requests: SameSite=Strict cookies **plus an Origin check** against the allowlist.
+- The web app and the API must share one site: in production, Vercel proxies `/api/*` to Render, so cookies are first-party (browsers increasingly block third-party cookies).
+- Every authenticated request re-loads the user from the database (status, role, org status), so disabling a user or org works immediately.
+- Refresh-token rotation is atomic; a refresh that arrives within a few seconds of a rotation (two tabs at once) is refused without being treated as theft.
 - `helmet` with a strict CSP; CORS allowlist from env (no `*` with credentials).
 - Rate limiting: strict on login/register/OTP/reset, general limits elsewhere.
 - Zod validation on every body/query/param; reject unknown fields. Strip Mongo operators (`$`, `.`) from input.

@@ -34,6 +34,17 @@ describe('orgCreateSchema', () => {
     ).toThrow();
   });
 
+  it('refuses public email providers as an org domain', () => {
+    expect(() =>
+      orgCreateSchema.parse({
+        name: 'A',
+        slug: 'a1',
+        type: 'college',
+        allowedEmailDomains: ['gmail.com'],
+      }),
+    ).toThrow(/Public email providers/);
+  });
+
   it('rejects unknown timezones, bad slugs and unknown fields', () => {
     const base = { name: 'A', slug: 'a1', type: 'college' };
     expect(() => orgCreateSchema.parse({ ...base, timezone: 'Mars/Base' })).toThrow();
@@ -48,10 +59,17 @@ describe('registerSchema', () => {
     name: 'Ravi',
     email: ' Ravi@CB.Amrita.edu ',
     password: 'longenough1',
+    acceptPrivacy: true,
   };
 
   it('normalises the email (trim + lowercase)', () => {
     expect(registerSchema.parse(valid).email).toBe('ravi@cb.amrita.edu');
+  });
+
+  it('requires explicit privacy consent', () => {
+    expect(() => registerSchema.parse({ ...valid, acceptPrivacy: false })).toThrow();
+    const { acceptPrivacy: _a, ...noConsent } = valid;
+    expect(() => registerSchema.parse(noConsent)).toThrow();
   });
 
   it('rejects short passwords', () => {
@@ -69,14 +87,21 @@ describe('vendorCreateSchema', () => {
     expect(v).toMatchObject({ slotMinutes: 10, slotCapacity: 10, minLeadMinutes: 15 });
   });
 
-  it('rejects opening hours where close is before open', () => {
+  it('allows overnight hours but not a zero-length window', () => {
     expect(() =>
       vendorCreateSchema.parse({
         name: 'X',
         slug: 'x1',
-        hours: [{ day: 1, open: '18:00', close: '09:00' }],
+        hours: [{ day: 1, open: '22:00', close: '06:00' }],
       }),
-    ).toThrow(/close must be after open/);
+    ).not.toThrow(); // overnight window (24-hour hospital canteen)
+    expect(() =>
+      vendorCreateSchema.parse({
+        name: 'X',
+        slug: 'x1',
+        hours: [{ day: 1, open: '09:00', close: '09:00' }],
+      }),
+    ).toThrow(/cannot be the same/);
   });
 });
 

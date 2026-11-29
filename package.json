@@ -11,6 +11,8 @@
   },
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @trayline/api\" \"npm run dev -w @trayline/web\"",
+    "db:local": "npm run db:local -w @trayline/api",
+    "seed": "npm run seed -w @trayline/api",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",

@@ -24,13 +24,13 @@ try {
   if (reset) {
     await clearDemoData();
     logger.info('Cleared existing demo data');
-  } else if (await Org.countDocuments({})) {
-    logger.warn('Database already has orgs. Run "npm run seed -- --reset" to start fresh.');
-    process.exitCode = 1;
   }
 
-  if (!process.exitCode) {
-    const counts = await seedDemoData();
+  // Already seeded is not an error: say so and exit cleanly (exit code 0).
+  if (!reset && (await Org.countDocuments({})) > 0) {
+    logger.info('Demo data already present. Run "npm run seed -- --reset" to start fresh.');
+  } else {
+    const counts = await seedDemoData({ bcryptRounds: env.BCRYPT_ROUNDS });
     logger.info(counts, 'Seeded demo data');
   }
 } catch (err) {

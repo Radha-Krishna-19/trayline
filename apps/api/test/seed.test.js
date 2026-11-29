@@ -11,8 +11,13 @@ beforeAll(async () => {
 });
 
 describe('seedDemoData', () => {
-  it('creates 2 orgs, 3 vendors and 10 menu items', async () => {
-    expect(await seedDemoData()).toEqual({ orgs: 2, vendors: 3, items: 10 });
+  it('creates 2 orgs, 4 vendors, 12 menu items and 8 users', async () => {
+    expect(await seedDemoData({ bcryptRounds: 4 })).toEqual({
+      orgs: 2,
+      vendors: 4,
+      items: 12,
+      users: 8,
+    });
   });
 
   it('each org only sees its own "dosa-corner" and its own menu', async () => {
