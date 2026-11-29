@@ -17,7 +17,7 @@ export function buildTestApp({ envOverrides = {}, rateLimitOptions, authLimits }
     logger,
     mailer,
     rateLimitOptions,
-    authLimits: authLimits ?? { auth: 1000, refresh: 1000 },
+    authLimits: authLimits ?? { auth: 1000, refresh: 1000, perAccount: 1000 },
   });
   return { app, env, mailer };
 }

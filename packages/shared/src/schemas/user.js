@@ -2,7 +2,17 @@ import { z } from 'zod';
 import { LIMITS } from '../constants.js';
 import { email, linkToken, name, slug } from './common.js';
 
-export const password = z.string().min(LIMITS.PASSWORD_MIN).max(LIMITS.PASSWORD_MAX);
+/**
+ * New passwords. bcrypt only reads the first 72 BYTES (not characters: "₹" is 3 bytes),
+ * so anything longer would be silently cut off. Reject it instead.
+ */
+export const password = z
+  .string()
+  .min(LIMITS.PASSWORD_MIN)
+  .max(LIMITS.PASSWORD_MAX)
+  .refine((p) => new TextEncoder().encode(p).length <= LIMITS.PASSWORD_MAX_BYTES, {
+    message: `Password is too long (max ${LIMITS.PASSWORD_MAX_BYTES} bytes)`,
+  });
 
 /**
  * Sign-up. Note what is NOT here: role, orgId, emailVerified. Those are decided

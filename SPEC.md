@@ -129,6 +129,10 @@ Index every query path. Prices are integers. Order items are snapshots, so later
 - CSRF protection for cookie-auth state-changing requests: SameSite=Strict cookies **plus an Origin check** against the allowlist.
 - The web app and the API must share one site: in production, Vercel proxies `/api/*` to Render, so cookies are first-party (browsers increasingly block third-party cookies).
 - Every authenticated request re-loads the user from the database (status, role, org status), so disabling a user or org works immediately.
+- **Login throttling per account** as well as per IP: 5 failed logins per org+email per 15 min (stops botnet guessing; a short lockout is the accepted trade-off). Forgot-password: 3 emails per account per 15 min.
+- Passwords are limited to **72 bytes** (bcrypt ignores the rest).
+- Production refuses unsafe config: `TRUST_PROXY ≥ 1`, https-only `WEB_URL` and `CORS_ORIGINS`.
+- **Tokens in URLs** (patient pass `/p/…`, invite `/join/…`, email `?token=`): the web app exchanges the token immediately, removes it from the address bar (`history.replaceState`) and serves `Referrer-Policy: no-referrer`, so it can't leak through history or Referer headers.
 - Refresh-token rotation is atomic; a refresh that arrives within a few seconds of a rotation (two tabs at once) is refused without being treated as theft.
 - `helmet` with a strict CSP; CORS allowlist from env (no `*` with credentials).
 - Rate limiting: strict on login/register/OTP/reset, general limits elsewhere.

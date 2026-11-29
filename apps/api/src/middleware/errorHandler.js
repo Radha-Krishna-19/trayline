@@ -26,6 +26,10 @@ export function errorHandler(env) {
     if (err instanceof AppError) {
       status = err.status;
       body = { code: err.code, message: err.message, details: err.details };
+    } else if (err.name === 'ValidationError' || err.name === 'CastError') {
+      // A database-level validation failure: the client sent something bad, not a bug.
+      status = 400;
+      body = { code: 'VALIDATION_ERROR', message: 'Invalid data' };
     } else if (BODY_PARSER_ERRORS[err.type]) {
       ({ status, ...body } = BODY_PARSER_ERRORS[err.type]);
     } else {
