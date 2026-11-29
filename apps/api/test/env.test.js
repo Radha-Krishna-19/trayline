@@ -12,6 +12,8 @@ const PROD_BASE = {
   CORS_ORIGINS: 'https://trayline.app',
   RESEND_API_KEY: 're_fake_key_for_tests',
   MAIL_FROM: 'Trayline <no-reply@trayline.app>',
+  TRUST_PROXY: '1',
+  WEB_URL: 'https://trayline.app',
 };
 
 describe('loadEnv', () => {
@@ -86,6 +88,12 @@ describe('loadEnv', () => {
     expect(loadEnv({ MONGODB_URI: URI, JWT_ACCESS_SECRET: SECRET }).WEB_URL).toBe(
       'http://localhost:5173',
     );
+  });
+
+  it('M2: production refuses unsafe settings (no proxy trust, http links)', () => {
+    expect(() => loadEnv({ ...PROD_BASE, TRUST_PROXY: '0' })).toThrow(/TRUST_PROXY/);
+    expect(() => loadEnv({ ...PROD_BASE, WEB_URL: 'http://trayline.app' })).toThrow(/https/);
+    expect(() => loadEnv({ ...PROD_BASE, CORS_ORIGINS: 'http://trayline.app' })).toThrow(/https/);
   });
 
   it('returns a frozen object so config cannot be changed at runtime', () => {

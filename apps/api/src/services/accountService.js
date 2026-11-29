@@ -138,6 +138,14 @@ export function createAccountService({ env, logger, mailer, now = () => new Date
      */
     async deleteAccount(userId, orgId, { password }) {
       const user = await User.findOne({ _id: userId, orgId }).select('+passwordHash');
+      // Patient accounts have no password: they end at discharge, via the ward desk.
+      if (user?.kind === 'patient') {
+        throw new AppError({
+          status: 409,
+          code: 'PATIENT_ACCOUNT',
+          message: 'Patient accounts end at discharge. Please ask the ward desk.',
+        });
+      }
       if (!user || !(await verifyPassword(password, user.passwordHash))) {
         throw new AppError({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Wrong password' });
       }

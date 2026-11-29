@@ -71,6 +71,20 @@ export function loadEnv(source = process.env) {
       'Invalid environment variables:\n✖ RESEND_API_KEY and MAIL_FROM are required in production',
     );
   }
+  if (env.NODE_ENV === 'production') {
+    const problems = [];
+    // Behind Render's proxy every request comes from the proxy's IP unless we trust it:
+    // rate limits would then lump ALL users together.
+    if (env.TRUST_PROXY < 1) problems.push('TRUST_PROXY must be at least 1 behind a proxy');
+    if (!env.WEB_URL.startsWith('https://')) problems.push('WEB_URL must use https');
+    if (env.CORS_ORIGINS.some((o) => !o.startsWith('https://'))) {
+      problems.push('CORS_ORIGINS must all use https');
+    }
+    if (problems.length > 0) {
+      const list = problems.map((p) => `✖ ${p}`).join('\n');
+      throw new Error(`Invalid environment variables:\n${list}`);
+    }
+  }
   if (env.NODE_ENV === 'production' && env.BCRYPT_ROUNDS < 12) {
     throw new Error(
       'Invalid environment variables:\n✖ BCRYPT_ROUNDS must be at least 12 in production',

@@ -103,5 +103,6 @@ export const LIMITS = Object.freeze({
   MAX_ITEMS_PER_ORDER: 30,
   MAX_PRICE_PAISE: 10_000_00, // ₹10,000 per item: anything above is surely a typo
   PASSWORD_MIN: 10,
-  PASSWORD_MAX: 128, // bcrypt only uses the first 72 bytes; cap length to stop abuse
+  PASSWORD_MAX: 128, // input cap (stops huge-payload abuse at login)
+  PASSWORD_MAX_BYTES: 72, // bcrypt silently ignores everything after 72 bytes
 });

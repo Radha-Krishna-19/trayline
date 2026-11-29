@@ -11,6 +11,7 @@ import {
 } from '@trayline/shared';
 import { AppError } from '../lib/AppError.js';
 import { validate } from '../middleware/validate.js';
+import { accountLimiter } from '../middleware/authLimiter.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { REFRESH_COOKIE, setAuthCookies, clearAuthCookies } from '../lib/authCookies.js';
 import { publicUser } from '../services/authService.js';
@@ -19,7 +20,7 @@ import { Org, User } from '../models/index.js';
 
 /**
  * /api/v1/auth routes.
- * @param {{ env: object, auth: object, account: object, passes: object, limits?: { auth?: number, refresh?: number } }} deps
+ * @param {{ env: object, auth: object, account: object, passes: object, limits?: { auth?: number, refresh?: number, perAccount?: number } }} deps
  */
 export function createAuthRouter({ env, auth, account, passes, limits = {} }) {
   const router = Router();
@@ -42,6 +43,9 @@ export function createAuthRouter({ env, auth, account, passes, limits = {} }) {
   // Strict: password guessing and sign-up spam.
   const authLimit = limiter(limits.auth ?? 10);
   const refreshLimit = limiter(limits.refresh ?? 60);
+  // Per account, from any IP: 5 FAILED logins, and 3 reset emails, per 15 minutes.
+  const loginPerAccount = accountLimiter(limits.perAccount ?? 5, { onlyFailures: true });
+  const resetPerAccount = accountLimiter(limits.perAccount ?? 3);
 
   router.post('/register', authLimit, validate({ body: registerSchema }), async (req, res) => {
     await auth.register(req.valid.body);
@@ -49,11 +53,17 @@ export function createAuthRouter({ env, auth, account, passes, limits = {} }) {
     res.status(202).json({ message: 'Check your email to verify your account' });
   });
 
-  router.post('/login', authLimit, validate({ body: loginSchema }), async (req, res) => {
-    const { user, accessToken, refreshToken } = await auth.login(req.valid.body);
-    setAuthCookies(res, { accessToken, refreshToken }, env);
-    res.json({ user });
-  });
+  router.post(
+    '/login',
+    authLimit,
+    validate({ body: loginSchema }),
+    loginPerAccount,
+    async (req, res) => {
+      const { user, accessToken, refreshToken } = await auth.login(req.valid.body);
+      setAuthCookies(res, { accessToken, refreshToken }, env);
+      res.json({ user });
+    },
+  );
 
   // Patient scans the QR on their bed card (no email, no password).
   router.post(
@@ -114,6 +124,7 @@ export function createAuthRouter({ env, auth, account, passes, limits = {} }) {
     '/forgot-password',
     authLimit,
     validate({ body: forgotPasswordSchema }),
+    resetPerAccount,
     async (req, res) => {
       await account.forgotPassword(req.valid.body);
       // Same answer whether or not the account exists (no enumeration).
