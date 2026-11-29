@@ -169,8 +169,8 @@ describe('devices and reissue', () => {
 
     const re = await send(deskAgent, 'post', `/api/v1/patient-passes/${pass.id}/reissue`);
     expect(re.status).toBe(200);
-    expect((await device.get('/api/v1/auth/me')).status).toBe(200); // access token lives ≤15 min…
-    expect((await send(device, 'post', '/api/v1/auth/refresh')).status).toBe(401); // …but can't renew
+    expect((await device.get('/api/v1/auth/me')).status).toBe(401);
+    expect((await send(device, 'post', '/api/v1/auth/refresh')).status).toBe(401);
     expect((await scan(token)).res.body.error.code).toBe('INVALID_PASS');
     expect((await scan(tokenOf(re.body.link))).res.status).toBe(200);
   });

@@ -238,7 +238,7 @@ describe('GET /auth/me (authenticate middleware)', () => {
 
   it('401 TOKEN_INVALID for a token signed with another secret, or with alg "none"', async () => {
     const user = await makeUser(college);
-    const forged = await new SignJWT({ org: college._id.toString() })
+    const forged = await new SignJWT({ org: college._id.toString(), sid: 'some-session' })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(user._id.toString())
       .setIssuer('trayline-api')
@@ -259,7 +259,7 @@ describe('GET /auth/me (authenticate middleware)', () => {
 
   it('401 TOKEN_EXPIRED for an expired token (the web app then refreshes)', async () => {
     const user = await makeUser(college);
-    const expired = await new SignJWT({ org: college._id.toString() })
+    const expired = await new SignJWT({ org: college._id.toString(), sid: 'some-session' })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(user._id.toString())
       .setIssuer('trayline-api')

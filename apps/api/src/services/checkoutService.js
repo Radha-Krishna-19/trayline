@@ -31,7 +31,11 @@ class CheckoutError extends AppError {}
 /**
  * @param {{ now?: () => Date }} [deps]
  */
-export function createCheckoutService({ now = () => new Date(), allowTestPayments = true } = {}) {
+export function createCheckoutService({
+  now = () => new Date(),
+  allowTestPayments = true,
+  realtime,
+} = {}) {
   /** Who is the customer, and what may they order? Handles "ward staff for a patient". */
   async function resolveCustomer(actor, input) {
     if (input.forPatientId) {
@@ -287,6 +291,7 @@ export function createCheckoutService({ now = () => new Date(), allowTestPayment
         dietCodeFor(customer, at),
       ]);
       const created = [];
+      let replayed = false;
       try {
         await mongoose.connection.transaction(async (session) => {
           created.length = 0; // the driver may retry the whole callback on a transient error
@@ -301,6 +306,17 @@ export function createCheckoutService({ now = () => new Date(), allowTestPayment
             { $inc: { checkoutSeq: 1 } },
             { session },
           );
+          // A double-tap that waited for its twin: hand back the twin's orders.
+          const twin = await Order.find({
+            orgId: actor.orgId,
+            customerId: customer._id,
+            idempotencyKey,
+          }).session(session);
+          replayed = twin.length > 0;
+          if (replayed) {
+            created.push(...twin);
+            return;
+          }
           const active = await Order.countDocuments({
             orgId: actor.orgId,
             customerId: customer._id,
@@ -404,7 +420,8 @@ export function createCheckoutService({ now = () => new Date(), allowTestPayment
         }
         throw err;
       }
-      return { orders: created, replayed: false };
+      if (!replayed) created.forEach((order) => realtime?.orderChanged(order));
+      return { orders: created, replayed };
     },
   };
 }

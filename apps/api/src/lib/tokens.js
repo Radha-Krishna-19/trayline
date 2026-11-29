@@ -24,13 +24,13 @@ function keyFor(secret) {
 }
 
 /**
- * @param {{ userId: string, orgId: string }} claims who, and which org
+ * @param {{ userId: string, orgId: string, sessionId: string }} claims who, which org, which login
  * @param {string} secret JWT_ACCESS_SECRET
  */
-export function signAccessToken({ userId, orgId }, secret) {
+export function signAccessToken({ userId, orgId, sessionId }, secret) {
   // Role is deliberately NOT trusted from the token: authenticate.js reads the
   // current role from the DB, so a demotion takes effect on the next request.
-  return new SignJWT({ org: orgId })
+  return new SignJWT({ org: orgId, sid: sessionId })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
     .setIssuer(ISSUER)
@@ -42,7 +42,7 @@ export function signAccessToken({ userId, orgId }, secret) {
 
 /**
  * Verify signature, expiry, issuer, audience and algorithm.
- * @returns {Promise<{ userId: string, orgId: string }>}
+ * @returns {Promise<{ userId: string, orgId: string, sessionId: string, expiresAt: Date }>}
  * @throws {TokenError} with code 'TOKEN_EXPIRED' or 'TOKEN_INVALID'
  */
 export async function verifyAccessToken(token, secret) {
@@ -52,10 +52,15 @@ export async function verifyAccessToken(token, secret) {
       audience: AUDIENCE,
       algorithms: ['HS256'], // never accept "alg: none" or a switched algorithm
     });
-    if (typeof payload.sub !== 'string' || typeof payload.org !== 'string') {
+    if ([payload.sub, payload.org, payload.sid].some((c) => typeof c !== 'string')) {
       throw new TokenError('TOKEN_INVALID');
     }
-    return { userId: payload.sub, orgId: payload.org };
+    return {
+      userId: payload.sub,
+      orgId: payload.org,
+      sessionId: payload.sid,
+      expiresAt: new Date(payload.exp * 1000),
+    };
   } catch (err) {
     if (err instanceof TokenError) throw err;
     throw new TokenError(err instanceof joseErrors.JWTExpired ? 'TOKEN_EXPIRED' : 'TOKEN_INVALID');

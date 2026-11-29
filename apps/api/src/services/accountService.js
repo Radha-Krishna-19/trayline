@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { ROLES } from '@trayline/shared';
-import { Org, User, RefreshToken, EmailToken } from '../models/index.js';
+import { Org, User, EmailToken } from '../models/index.js';
 import { AppError } from '../lib/AppError.js';
+import { revokeSessions } from './sessions.js';
 import { hashPassword, verifyPassword, weakPasswordReason } from '../lib/password.js';
 import {
   verifyEmailMessage,
@@ -39,12 +40,7 @@ export function createAccountService({ env, logger, mailer, now = () => new Date
     }
   }
 
-  async function revokeAllSessions(userId) {
-    await RefreshToken.updateMany(
-      { userId, revokedAt: null },
-      { $set: { revokedAt: now(), revokedReason: 'logout' } },
-    );
-  }
+  const revokeAllSessions = (userId) => revokeSessions(userId, 'logout', now());
 
   const service = {
     /** Called right after a new sign-up, and by "resend verification". */

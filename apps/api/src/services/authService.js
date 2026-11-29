@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ROLES } from '@trayline/shared';
 import { Org, User, RefreshToken, PatientPass } from '../models/index.js';
 import { AppError } from '../lib/AppError.js';
+import { endFamily, isSessionEnded, revokeSessions } from './sessions.js';
 import {
   hashPassword,
   verifyPassword,
@@ -62,18 +63,13 @@ export function createAuthService({ env, logger, accountService, now = () => new
       expiresAt: new Date(Math.min(normalEnd, endsAt?.getTime() ?? normalEnd)),
     });
     const accessToken = await signAccessToken(
-      { userId: user._id.toString(), orgId: user.orgId.toString() },
+      { userId: user._id.toString(), orgId: user.orgId.toString(), sessionId: family },
       env.JWT_ACCESS_SECRET,
     );
     return { accessToken, refreshToken };
   }
 
-  async function revokeFamily(family, reason) {
-    await RefreshToken.updateMany(
-      { family, revokedAt: null },
-      { $set: { revokedAt: now(), revokedReason: reason } },
-    );
-  }
+  const revokeFamily = (family, reason) => endFamily(family, reason, now());
 
   return {
     /**
@@ -197,6 +193,11 @@ export function createAuthService({ env, logger, accountService, now = () => new
       }
 
       const tokens = await startSession(user, claimed.family, endsAt);
+      // Signed out elsewhere while we were rotating? Then the new token dies too.
+      if (await isSessionEnded(claimed.family)) {
+        await revokeFamily(claimed.family, 'logout');
+        throw sessionInvalid();
+      }
       return { user: publicUser(user, org), ...tokens };
     },
 
@@ -211,18 +212,13 @@ export function createAuthService({ env, logger, accountService, now = () => new
     /** End this device's session. Safe to call with a missing or dead token. */
     async logout(rawToken) {
       if (!rawToken) return;
-      await RefreshToken.updateOne(
-        { tokenHash: hashToken(rawToken), revokedAt: null },
-        { $set: { revokedAt: now(), revokedReason: 'logout' } },
-      );
+      const token = await RefreshToken.findOne({ tokenHash: hashToken(rawToken) });
+      if (token) await revokeFamily(token.family, 'logout');
     },
 
     /** End every session of this user (all devices). */
     async logoutEverywhere(userId) {
-      await RefreshToken.updateMany(
-        { userId, revokedAt: null },
-        { $set: { revokedAt: now(), revokedReason: 'logout' } },
-      );
+      await revokeSessions(userId, 'logout', now());
     },
   };
 }
