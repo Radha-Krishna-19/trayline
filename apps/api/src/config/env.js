@@ -33,6 +33,11 @@ const EnvSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
   // bcrypt work factor: each +1 doubles the time to hash (and to brute-force).
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+  // Where the web app lives: links in emails point here (verify email, reset password).
+  WEB_URL: z.url().default('http://localhost:5173'),
+  // Email sending (production only): Resend API key and the "From" address.
+  RESEND_API_KEY: z.string().min(10).optional(),
+  MAIL_FROM: z.string().min(3).default('Trayline <no-reply@localhost>'),
 });
 
 // Used ONLY when NODE_ENV=test, so tests run without real secrets.
@@ -59,6 +64,11 @@ export function loadEnv(source = process.env) {
   if (missing.length > 0) {
     throw new Error(
       `Invalid environment variables:\n${missing.map((k) => `✖ ${k} is required`).join('\n')}`,
+    );
+  }
+  if (env.NODE_ENV === 'production' && (!env.RESEND_API_KEY || !source.MAIL_FROM)) {
+    throw new Error(
+      'Invalid environment variables:\n✖ RESEND_API_KEY and MAIL_FROM are required in production',
     );
   }
   if (env.NODE_ENV === 'production' && env.BCRYPT_ROUNDS < 12) {

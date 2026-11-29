@@ -41,7 +41,7 @@ export function publicUser(user, org) {
  * @param {import('pino').Logger} deps.logger
  * @param {() => Date} [deps.now] injectable clock (tests control time)
  */
-export function createAuthService({ env, logger, now = () => new Date() }) {
+export function createAuthService({ env, logger, accountService, now = () => new Date() }) {
   async function findActiveOrg(slug) {
     const org = await Org.findOne({ slug });
     return org?.isActive ? org : null;
@@ -97,8 +97,9 @@ export function createAuthService({ env, logger, now = () => new Date() }) {
       if (weak) throw new AppError({ status: 400, code: 'WEAK_PASSWORD', message: weak });
 
       const passwordHash = await hashPassword(password, env.BCRYPT_ROUNDS);
+      let user;
       try {
-        await User.create({
+        user = await User.create({
           orgId: org._id,
           name,
           email,
@@ -109,10 +110,14 @@ export function createAuthService({ env, logger, now = () => new Date() }) {
         });
       } catch (err) {
         if (err.code !== 11000) throw err; // 11000 = duplicate key: email already registered
-        logger.info({ orgId: org._id }, 'Sign-up attempt for an existing email');
-        // Phase 4B: email the existing user "someone tried to sign up with your address".
+        // Tell the REAL owner by email, instead of telling the requester "email taken".
+        const existing = await User.findOne({ orgId: org._id, email, status: 'active' });
+        if (existing) {
+          await accountService.notifySignupAttempt(existing, org);
+        }
+        return;
       }
-      // Phase 4B sends the verification email here.
+      await accountService.sendVerification(user, org);
     },
 
     /** @returns {Promise<{ user: object, accessToken: string, refreshToken: string }>} */

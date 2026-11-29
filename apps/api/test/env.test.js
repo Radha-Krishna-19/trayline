@@ -4,6 +4,15 @@ import { loadEnv } from '../src/config/env.js';
 // A fake but well-formed URI, so tests never need a real database password.
 const URI = 'mongodb://localhost:27017/trayline';
 const SECRET = 'x'.repeat(32);
+// Everything production needs (all fake values).
+const PROD_BASE = {
+  NODE_ENV: 'production',
+  MONGODB_URI: URI,
+  JWT_ACCESS_SECRET: SECRET,
+  CORS_ORIGINS: 'https://trayline.app',
+  RESEND_API_KEY: 're_fake_key_for_tests',
+  MAIL_FROM: 'Trayline <no-reply@trayline.app>',
+};
 
 describe('loadEnv', () => {
   it('applies safe defaults for local development', () => {
@@ -50,14 +59,7 @@ describe('loadEnv', () => {
     expect(() =>
       loadEnv({ NODE_ENV: 'production', MONGODB_URI: URI, JWT_ACCESS_SECRET: SECRET }),
     ).toThrow(/CORS_ORIGINS is required/);
-    expect(() =>
-      loadEnv({
-        NODE_ENV: 'production',
-        MONGODB_URI: URI,
-        JWT_ACCESS_SECRET: SECRET,
-        CORS_ORIGINS: 'https://trayline.app',
-      }),
-    ).not.toThrow();
+    expect(() => loadEnv(PROD_BASE)).not.toThrow();
   });
 
   it('requires MONGODB_URI outside tests, and checks its format', () => {
@@ -75,15 +77,15 @@ describe('loadEnv', () => {
   });
 
   it('refuses a weak bcrypt cost in production', () => {
-    expect(() =>
-      loadEnv({
-        NODE_ENV: 'production',
-        MONGODB_URI: URI,
-        JWT_ACCESS_SECRET: SECRET,
-        CORS_ORIGINS: 'https://trayline.app',
-        BCRYPT_ROUNDS: '8',
-      }),
-    ).toThrow(/BCRYPT_ROUNDS/);
+    expect(() => loadEnv({ ...PROD_BASE, BCRYPT_ROUNDS: '8' })).toThrow(/BCRYPT_ROUNDS/);
+  });
+
+  it('requires an email provider in production, but not in development', () => {
+    const { RESEND_API_KEY: _k, ...noKey } = PROD_BASE;
+    expect(() => loadEnv(noKey)).toThrow(/RESEND_API_KEY/);
+    expect(loadEnv({ MONGODB_URI: URI, JWT_ACCESS_SECRET: SECRET }).WEB_URL).toBe(
+      'http://localhost:5173',
+    );
   });
 
   it('returns a frozen object so config cannot be changed at runtime', () => {
