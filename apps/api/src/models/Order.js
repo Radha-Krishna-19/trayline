@@ -20,8 +20,10 @@ const orderItemSchema = new mongoose.Schema(
 const statusChangeSchema = new mongoose.Schema(
   {
     status: { type: String, required: true, enum: Object.values(ORDER_STATUS) },
-    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // empty = the system (expiry)
     at: { type: Date, required: true, default: Date.now },
+    reason: { type: String, maxlength: 200 }, // cancel reason, OTP override reason
+    undo: { type: Boolean, default: undefined }, // this entry reverted a mis-tap
   },
   { _id: false },
 );
@@ -30,6 +32,9 @@ const orderSchema = new mongoose.Schema(
   {
     vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true },
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    // Who actually placed it: the customer, or ward staff on a patient's behalf.
+    placedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    note: { type: String, maxlength: 140 }, // e.g. "less spicy" (plain text)
     items: {
       type: [orderItemSchema],
       validate: { validator: (v) => v.length > 0, message: 'An order needs at least one item' },
@@ -43,7 +48,7 @@ const orderSchema = new mongoose.Schema(
       default: ORDER_STATUS.PLACED,
     },
     statusHistory: { type: [statusChangeSchema], default: [] },
-    otpHash: { type: String, select: false }, // the 4-digit pickup code, hashed (Phase 6)
+    // The pickup OTP is never stored: it's derived from the order id (lib/pickupOtp.js).
     otpAttempts: { type: Number, default: 0, min: 0 },
     idempotencyKey: { type: String, required: true }, // from the client's Idempotency-Key header
     payment: {

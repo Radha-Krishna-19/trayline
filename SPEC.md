@@ -55,7 +55,7 @@ A user belongs to exactly one org in v1 (multi-org membership is [v3]). The firs
 6. **Stock decrement is race-safe** too (conditional `$inc`, inside the same transaction as the order).
 7. **Idempotent checkout:** the client sends an `Idempotency-Key` header, so a double click or retry never creates duplicate orders.
 8. **Order state machine:** `PLACED → PREPARING → READY → COLLECTED`, plus `CANCELLED` (customer only while PLACED; staff while PLACED/PREPARING) and `EXPIRED` (READY and not collected X min after the slot). Invalid transitions are rejected. Every transition records who and when.
-9. **Pickup OTP:** a 4-digit code (stored hashed) plus a QR of it, shown to the customer when READY. Staff verify it to mark COLLECTED. Limited attempts.
+9. **Pickup OTP:** a 4-digit code (never stored: derived with an HMAC of the order id and a server secret, so the database holds no codes) plus a QR of it, shown to the customer when READY. Staff verify it to mark COLLECTED. Limited attempts.
 10. **Live updates (Socket.IO):** customers see their order status live; the kitchen sees new orders live. Sockets are authenticated; rooms are per vendor and per user, scoped by org.
 11. **Kitchen display screen:** a tablet-first big-ticket view with columns per status, tap to advance, sound on a new order, auto-reconnect.
 12. **Payments:** mock only. "Pay at counter" plus a fake "test payment" step. The design allows a real gateway later.

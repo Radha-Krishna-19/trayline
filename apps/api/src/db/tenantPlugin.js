@@ -48,9 +48,10 @@ function isExactOrgId(value) {
   return typeof value === 'string' && mongoose.isValidObjectId(value);
 }
 
-/** True if an update tries to change orgId (directly or inside any $operator). */
+/** True if an update tries to change orgId (directly, inside any $operator, or in a pipeline stage). */
 function touchesOrgId(update) {
   if (!update || typeof update !== 'object') return false;
+  if (Array.isArray(update)) return update.some(touchesOrgId); // update pipeline: check every stage
   if ('orgId' in update) return true;
   return Object.entries(update).some(
     ([key, value]) => key.startsWith('$') && value && typeof value === 'object' && 'orgId' in value,
