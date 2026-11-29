@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ORG_TYPES, PUBLIC_EMAIL_DOMAINS } from '../constants.js';
-import { name, slug } from './common.js';
+import { name, slug, updateSchemaFrom } from './common.js';
 
 /**
  * An email domain like "cb.students.amrita.edu" (no "@", no protocol).
@@ -51,4 +51,4 @@ export const orgCreateSchema = z.strictObject({
 });
 
 /** Updating an org: every field optional, but slug and type can't change after creation. */
-export const orgUpdateSchema = orgCreateSchema.omit({ slug: true, type: true }).partial();
+export const orgUpdateSchema = updateSchemaFrom(orgCreateSchema, ['slug', 'type']);

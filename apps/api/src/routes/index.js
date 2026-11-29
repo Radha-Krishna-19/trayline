@@ -6,6 +6,9 @@ import { createPlatformRouter } from './platform.js';
 import { createInviteRouter } from './invites.js';
 import { createUserRouter } from './users.js';
 import { createPatientPassRouter } from './patientPasses.js';
+import { createVendorRouter } from './vendors.js';
+import { createMenuRouter } from './menuItems.js';
+import { createPublicRouter } from './public.js';
 import { strictLimiter } from '../middleware/authLimiter.js';
 import { createAccountService } from '../services/accountService.js';
 import { createAuthService } from '../services/authService.js';
@@ -13,6 +16,8 @@ import { createOrgService } from '../services/orgService.js';
 import { createInviteService } from '../services/inviteService.js';
 import { createUserAdminService } from '../services/userAdminService.js';
 import { createPatientPassService } from '../services/patientPassService.js';
+import { createVendorService } from '../services/vendorService.js';
+import { createMenuService } from '../services/menuService.js';
 
 /**
  * All v1 routes, mounted under /api/v1 (see app.js).
@@ -27,6 +32,8 @@ export function createApiRouter({ env, logger, mailer, limits = {} }) {
   const invites = createInviteService({ env, logger, mailer, accountService: account });
   const users = createUserAdminService();
   const passes = createPatientPassService({ env });
+  const vendors = createVendorService();
+  const menu = createMenuService();
   const strict = strictLimiter(limits.auth ?? 10);
 
   const { applyRouter, ownRouter } = createOrgRouters({ env, orgs, strict });
@@ -40,5 +47,8 @@ export function createApiRouter({ env, logger, mailer, limits = {} }) {
   apiRouter.use('/invites', createInviteRouter({ env, invites, strict }));
   apiRouter.use('/users', createUserRouter({ env, users }));
   apiRouter.use('/patient-passes', createPatientPassRouter({ env, passes }));
+  apiRouter.use('/vendors', createVendorRouter({ env, vendors }));
+  apiRouter.use('/menu-items', createMenuRouter({ env, menu }));
+  apiRouter.use('/public', createPublicRouter());
   return apiRouter;
 }
