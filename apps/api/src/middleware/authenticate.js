@@ -3,6 +3,7 @@ import { AppError } from '../lib/AppError.js';
 import { ACCESS_COOKIE } from '../lib/authCookies.js';
 import { verifyAccessToken, TokenError } from '../lib/tokens.js';
 import { Org, User } from '../models/index.js';
+import { hasActivePatientPass } from '../services/patientPassService.js';
 
 /**
  * Who is calling? Reads the access-token cookie, verifies it, then RELOADS the
@@ -48,6 +49,8 @@ export function authenticate(env) {
       Org.findById(orgId).lean(),
     ]);
     if (!user || user.status !== 'active' || org?.status !== 'active') throw unauthenticated();
+    // Patients: locked out the moment their pass ends or the discharge time passes.
+    if (user.kind === 'patient' && !(await hasActivePatientPass(user))) throw unauthenticated();
 
     req.orgId = user.orgId;
     req.user = {

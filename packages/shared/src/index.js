@@ -9,3 +9,4 @@ export * from './schemas/vendor.js';
 export * from './schemas/menuItem.js';
 export * from './schemas/order.js';
 export * from './schemas/admin.js';
+export * from './schemas/patientPass.js';
