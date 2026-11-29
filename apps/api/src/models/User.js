@@ -40,6 +40,9 @@ const userSchema = new mongoose.Schema(
     // When the user accepted the privacy notice (DPDP Act: consent must be recorded).
     consentAt: Date,
     noShowCount: { type: Number, default: 0, min: 0 },
+    // Bumped by every checkout inside its transaction, so a customer's parallel
+    // checkouts conflict and run one after another (see checkoutService).
+    checkoutSeq: { type: Number, default: 0, select: false },
     lastLoginAt: Date,
   },
   { timestamps: true },
