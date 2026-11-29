@@ -30,3 +30,9 @@ export const calendarDate = z.iso.date();
 
 /** Public https image URL. */
 export const imageUrl = z.url({ protocol: /^https$/ }).max(500);
+
+/** A one-time link token (email links, invites): 32 random bytes in base64url = 43 characters. */
+export const linkToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid or expired link');
+
+/** Route params like /users/:id. */
+export const idParams = z.strictObject({ id: objectId });

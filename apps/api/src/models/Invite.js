@@ -13,11 +13,14 @@ const inviteSchema = new mongoose.Schema(
       enum: Object.values(ROLES).filter((r) => r !== ROLES.PLATFORM_ADMIN),
     },
     vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' },
+    // Optional: only this email may use the invite (it was emailed to them).
+    email: { type: String, lowercase: true, trim: true },
     tokenHash: { type: String, required: true, select: false },
     expiresAt: { type: Date, required: true },
     maxUses: { type: Number, required: true, min: 1, max: 1000, default: 1 },
     uses: { type: Number, required: true, min: 0, default: 0 },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    revokedAt: Date, // an admin cancelled it before it was used up
   },
   { timestamps: true },
 );
