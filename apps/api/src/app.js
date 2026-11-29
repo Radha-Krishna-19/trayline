@@ -33,6 +33,7 @@ export function createApp({
   rateLimitOptions = {},
   authLimits,
   mailer = createMailer(env, logger),
+  clock, // tests pass a fixed clock; production uses the real time
 }) {
   const app = express();
 
@@ -89,7 +90,7 @@ export function createApp({
   );
 
   // 8. Routes.
-  app.use('/api/v1', createApiRouter({ env, logger, mailer, limits: authLimits }));
+  app.use('/api/v1', createApiRouter({ env, logger, mailer, limits: authLimits, clock }));
 
   // 9. Nothing matched → 404. Then the error handler, which must be LAST.
   app.use(notFound);

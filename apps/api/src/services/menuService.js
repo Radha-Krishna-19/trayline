@@ -31,7 +31,7 @@ const manages = (actor, vendorId) =>
  * Refill stock if the last refill was on an earlier local day. Mutates `item`.
  * Exported for Phase 6 (checkout refreshes stock before decrementing it).
  */
-export async function refreshDailyStock(item, timezone, now) {
+export async function refreshDailyStock(item, timezone, now, session = undefined) {
   if (item.dailyStock === null) return item; // unlimited: nothing to refill
   const today = localParts(now, timezone).date;
   const lastRefill = item.stockResetAt ? localParts(item.stockResetAt, timezone).date : null;
@@ -41,6 +41,7 @@ export async function refreshDailyStock(item, timezone, now) {
   await MenuItem.updateOne(
     { _id: item._id, orgId: item.orgId, stockResetAt: item.stockResetAt ?? null },
     { $set: { stockLeft: item.dailyStock, stockResetAt: now } },
+    { session },
   );
   item.stockLeft = item.dailyStock;
   item.stockResetAt = now;

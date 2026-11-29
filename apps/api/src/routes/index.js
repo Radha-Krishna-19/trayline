@@ -9,6 +9,7 @@ import { createPatientPassRouter } from './patientPasses.js';
 import { createVendorRouter } from './vendors.js';
 import { createMenuRouter } from './menuItems.js';
 import { createPublicRouter } from './public.js';
+import { createOrderRouter } from './orders.js';
 import { strictLimiter } from '../middleware/authLimiter.js';
 import { createAccountService } from '../services/accountService.js';
 import { createAuthService } from '../services/authService.js';
@@ -18,6 +19,8 @@ import { createUserAdminService } from '../services/userAdminService.js';
 import { createPatientPassService } from '../services/patientPassService.js';
 import { createVendorService } from '../services/vendorService.js';
 import { createMenuService } from '../services/menuService.js';
+import { createCheckoutService } from '../services/checkoutService.js';
+import { createOrderService } from '../services/orderService.js';
 
 /**
  * All v1 routes, mounted under /api/v1 (see app.js).
@@ -25,7 +28,7 @@ import { createMenuService } from '../services/menuService.js';
  * (dependency injection: routers don't create their own dependencies, so
  * tests can swap any of them, e.g. the mailer).
  */
-export function createApiRouter({ env, logger, mailer, limits = {} }) {
+export function createApiRouter({ env, logger, mailer, limits = {}, clock }) {
   const account = createAccountService({ env, logger, mailer });
   const auth = createAuthService({ env, logger, accountService: account });
   const orgs = createOrgService({ env, logger, mailer, accountService: account });
@@ -34,6 +37,8 @@ export function createApiRouter({ env, logger, mailer, limits = {} }) {
   const passes = createPatientPassService({ env });
   const vendors = createVendorService();
   const menu = createMenuService();
+  const checkout = createCheckoutService({ now: clock });
+  const orders = createOrderService({ env, now: clock });
   const strict = strictLimiter(limits.auth ?? 10);
 
   const { applyRouter, ownRouter } = createOrgRouters({ env, orgs, strict });
@@ -50,5 +55,6 @@ export function createApiRouter({ env, logger, mailer, limits = {} }) {
   apiRouter.use('/vendors', createVendorRouter({ env, vendors }));
   apiRouter.use('/menu-items', createMenuRouter({ env, menu }));
   apiRouter.use('/public', createPublicRouter());
+  apiRouter.use('/orders', createOrderRouter({ env, checkout, orders }));
   return apiRouter;
 }

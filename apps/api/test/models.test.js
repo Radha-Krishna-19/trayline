@@ -145,6 +145,7 @@ describe('Order', () => {
     orgId: amrita._id,
     vendorId: new mongoose.Types.ObjectId(),
     customerId: new mongoose.Types.ObjectId(),
+    placedBy: new mongoose.Types.ObjectId(),
     items: [
       { menuItemId: new mongoose.Types.ObjectId(), name: 'Masala Dosa', pricePaise: 6000, qty: 2 },
     ],

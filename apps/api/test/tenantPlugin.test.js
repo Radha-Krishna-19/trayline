@@ -95,6 +95,14 @@ describe('orgId can never change', () => {
     );
   });
 
+  it('blocks an orgId change hidden inside an update PIPELINE', async () => {
+    await expect(
+      Widget.updateOne({ _id: aDosa._id, orgId: orgA }, [{ $set: { orgId: orgB } }], {
+        updatePipeline: true,
+      }),
+    ).rejects.toThrow(/must not change orgId/);
+  });
+
   it('ignores an orgId change made through doc.save() (immutable field)', async () => {
     const doc = await Widget.findOne({ _id: aDosa._id, orgId: orgA });
     doc.orgId = orgB;
