@@ -12,6 +12,13 @@ const PARTS = ['params', 'query', 'body'];
  * @param {{ params?: import('zod').ZodType, query?: import('zod').ZodType, body?: import('zod').ZodType }} schemas
  */
 export function validate(schemas) {
+  // Fail at STARTUP if a schema is missing (e.g. a typo in an import), instead
+  // of silently skipping validation or crashing on the first request.
+  for (const [part, schema] of Object.entries(schemas)) {
+    if (!PARTS.includes(part) || typeof schema?.safeParse !== 'function') {
+      throw new Error(`validate(): "${part}" needs a Zod schema`);
+    }
+  }
   return (req, _res, next) => {
     const valid = {};
     const details = [];

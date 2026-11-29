@@ -77,3 +77,10 @@ describe('errorHandler() with an unexpected error', () => {
     expect(res.body.error.stack).toContain('Error');
   });
 });
+
+describe('validate() setup', () => {
+  it('fails at startup when a schema is missing (e.g. a wrong import)', () => {
+    expect(() => validate({ params: undefined })).toThrow(/needs a Zod schema/);
+    expect(() => validate({ headers: z.object({}) })).toThrow(/needs a Zod schema/);
+  });
+});

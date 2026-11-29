@@ -12,18 +12,15 @@ import { AppError } from '../lib/AppError.js';
 import { validate } from '../middleware/validate.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { REFRESH_COOKIE, setAuthCookies, clearAuthCookies } from '../lib/authCookies.js';
-import { createAuthService, publicUser } from '../services/authService.js';
-import { createAccountService } from '../services/accountService.js';
+import { publicUser } from '../services/authService.js';
 import { Org, User } from '../models/index.js';
 
 /**
  * /api/v1/auth routes.
- * @param {{ env: object, logger: import('pino').Logger, mailer: { send: Function }, limits?: { auth?: number, refresh?: number } }} deps
+ * @param {{ env: object, auth: object, account: object, limits?: { auth?: number, refresh?: number } }} deps
  */
-export function createAuthRouter({ env, logger, mailer, limits = {} }) {
+export function createAuthRouter({ env, auth, account, limits = {} }) {
   const router = Router();
-  const account = createAccountService({ env, logger, mailer });
-  const auth = createAuthService({ env, logger, accountService: account });
 
   const limiter = (limit) =>
     rateLimit({

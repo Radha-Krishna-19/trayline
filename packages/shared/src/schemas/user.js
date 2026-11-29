@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LIMITS } from '../constants.js';
-import { email, name, slug } from './common.js';
+import { email, linkToken, name, slug } from './common.js';
 
 export const password = z.string().min(LIMITS.PASSWORD_MIN).max(LIMITS.PASSWORD_MAX);
 
@@ -17,15 +17,12 @@ export const registerSchema = z.strictObject({
   acceptPrivacy: z.literal(true, { message: 'You must accept the privacy notice' }),
 });
 
-/** A one-time token from an email link: 32 random bytes, base64url = 43 characters. */
-const emailLinkToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid or expired link');
-
-export const verifyEmailSchema = z.strictObject({ token: emailLinkToken });
+export const verifyEmailSchema = z.strictObject({ token: linkToken });
 
 /** Always answered the same way, whether or not the account exists. */
 export const forgotPasswordSchema = z.strictObject({ orgSlug: slug, email });
 
-export const resetPasswordSchema = z.strictObject({ token: emailLinkToken, password });
+export const resetPasswordSchema = z.strictObject({ token: linkToken, password });
 
 /** Deleting an account needs the password again, so a borrowed phone can't do it. */
 export const deleteAccountSchema = z.strictObject({

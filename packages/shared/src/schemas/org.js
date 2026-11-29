@@ -26,9 +26,22 @@ const timezone = z.string().refine((tz) => {
   }
 }, 'Unknown timezone');
 
+/** Slugs that would clash with app routes or impersonate the platform. */
+export const RESERVED_SLUGS = Object.freeze([
+  'platform',
+  'admin',
+  'api',
+  'app',
+  'www',
+  'trayline',
+  'o',
+  'p',
+  'join',
+]);
+
 export const orgCreateSchema = z.strictObject({
   name,
-  slug,
+  slug: slug.refine((s) => !RESERVED_SLUGS.includes(s), 'This name is reserved'),
   type: z.enum(ORG_TYPES),
   timezone: timezone.default('Asia/Kolkata'),
   allowedEmailDomains: z.array(emailDomain).max(10).default([]),

@@ -15,7 +15,7 @@ const userSchema = new mongoose.Schema(
     // How this account got in: lets admins see visitors (open) separately from members.
     joinedVia: {
       type: String,
-      enum: ['domain', 'open', 'invite', 'patient_pass', 'seed'],
+      enum: ['domain', 'open', 'invite', 'patient_pass', 'seed', 'org_signup'],
       required: true,
       immutable: true,
     },
