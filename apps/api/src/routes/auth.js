@@ -7,19 +7,21 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   deleteAccountSchema,
+  patientPassLoginSchema,
 } from '@trayline/shared';
 import { AppError } from '../lib/AppError.js';
 import { validate } from '../middleware/validate.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { REFRESH_COOKIE, setAuthCookies, clearAuthCookies } from '../lib/authCookies.js';
 import { publicUser } from '../services/authService.js';
+import { patientInfo } from '../services/patientPassService.js';
 import { Org, User } from '../models/index.js';
 
 /**
  * /api/v1/auth routes.
- * @param {{ env: object, auth: object, account: object, limits?: { auth?: number, refresh?: number } }} deps
+ * @param {{ env: object, auth: object, account: object, passes: object, limits?: { auth?: number, refresh?: number } }} deps
  */
-export function createAuthRouter({ env, auth, account, limits = {} }) {
+export function createAuthRouter({ env, auth, account, passes, limits = {} }) {
   const router = Router();
 
   const limiter = (limit) =>
@@ -52,6 +54,19 @@ export function createAuthRouter({ env, auth, account, limits = {} }) {
     setAuthCookies(res, { accessToken, refreshToken }, env);
     res.json({ user });
   });
+
+  // Patient scans the QR on their bed card (no email, no password).
+  router.post(
+    '/patient-pass',
+    authLimit,
+    validate({ body: patientPassLoginSchema }),
+    async (req, res) => {
+      const checked = await passes.checkLogin(req.valid.body);
+      const { user, accessToken, refreshToken } = await auth.startPatientSession(checked);
+      setAuthCookies(res, { accessToken, refreshToken }, env);
+      res.json({ user });
+    },
+  );
 
   router.post('/refresh', refreshLimit, async (req, res) => {
     try {
@@ -135,7 +150,10 @@ export function createAuthRouter({ env, auth, account, limits = {} }) {
       User.findOne({ _id: req.user.id, orgId: req.orgId }),
       Org.findById(req.orgId),
     ]);
-    res.json({ user: publicUser(user, org) });
+    const view = publicUser(user, org);
+    // Patients also see their ward, bed and diet code (the UI shows a diet badge).
+    if (user.kind === 'patient') view.patient = await patientInfo(user);
+    res.json({ user: view });
   });
 
   return router;

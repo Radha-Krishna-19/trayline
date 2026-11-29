@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ROLES } from '@trayline/shared';
-import { Org, User, RefreshToken } from '../models/index.js';
+import { Org, User, RefreshToken, PatientPass } from '../models/index.js';
 import { AppError } from '../lib/AppError.js';
 import {
   hashPassword,
@@ -47,15 +47,19 @@ export function createAuthService({ env, logger, accountService, now = () => new
     return org?.isActive ? org : null;
   }
 
-  /** Issue a new access token + refresh token (same family when rotating). */
-  async function startSession(user, family = randomUUID()) {
+  /**
+   * Issue a new access token + refresh token (same family when rotating).
+   * @param {Date} [endsAt] hard end of the session (a patient's discharge time)
+   */
+  async function startSession(user, family = randomUUID(), endsAt = undefined) {
     const refreshToken = newRefreshToken();
+    const normalEnd = now().getTime() + REFRESH_TTL_SECONDS * 1000;
     await RefreshToken.create({
       userId: user._id,
       orgId: user.orgId,
       tokenHash: hashToken(refreshToken),
       family,
-      expiresAt: new Date(now().getTime() + REFRESH_TTL_SECONDS * 1000),
+      expiresAt: new Date(Math.min(normalEnd, endsAt?.getTime() ?? normalEnd)),
     });
     const accessToken = await signAccessToken(
       { userId: user._id.toString(), orgId: user.orgId.toString() },
@@ -176,7 +180,31 @@ export function createAuthService({ env, logger, accountService, now = () => new
         throw sessionInvalid();
       }
 
-      const tokens = await startSession(user, claimed.family);
+      // Patients: only while their pass is active, and never past discharge.
+      let endsAt;
+      if (user.kind === 'patient') {
+        const pass = await PatientPass.findOne({
+          orgId: user.orgId,
+          userId: user._id,
+          active: true,
+          dischargeAt: { $gt: at },
+        });
+        if (!pass) {
+          await revokeFamily(claimed.family, 'disabled');
+          throw sessionInvalid();
+        }
+        endsAt = pass.dischargeAt;
+      }
+
+      const tokens = await startSession(user, claimed.family, endsAt);
+      return { user: publicUser(user, org), ...tokens };
+    },
+
+    /** Patient pass QR login: checks were done by the patient pass service. */
+    async startPatientSession({ user, org, sessionEndsAt }) {
+      user.lastLoginAt = now();
+      await user.save();
+      const tokens = await startSession(user, undefined, sessionEndsAt);
       return { user: publicUser(user, org), ...tokens };
     },
 
