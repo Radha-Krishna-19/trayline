@@ -1,0 +1,32 @@
+import { z } from 'zod';
+import { LIMITS } from '../constants.js';
+
+// Small reusable building blocks for the entity schemas.
+
+/** A MongoDB ObjectId as a 24-character hex string. */
+export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
+
+/** URL-safe name: lowercase letters, digits and single hyphens, e.g. "dosa-corner". */
+export const slug = z
+  .string()
+  .min(2)
+  .max(60)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens');
+
+/** Display names: trimmed, not empty, sensible length. */
+export const name = z.string().trim().min(1).max(80);
+
+/** Emails are trimmed and lowercased, so "Ravi@X.com" and "ravi@x.com" are the same user. */
+export const email = z.string().trim().toLowerCase().pipe(z.email()).pipe(z.string().max(254));
+
+/** Money is ALWAYS integer paise (₹60.00 = 6000), never a float. */
+export const paise = z.number().int().min(0).max(LIMITS.MAX_PRICE_PAISE);
+
+/** Time of day "HH:MM" in 24-hour format, e.g. "07:30". */
+export const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24-hour)');
+
+/** Calendar date "YYYY-MM-DD", e.g. a holiday. */
+export const calendarDate = z.iso.date();
+
+/** Public https image URL. */
+export const imageUrl = z.url({ protocol: /^https$/ }).max(500);
