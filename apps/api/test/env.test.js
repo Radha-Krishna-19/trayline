@@ -1,20 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 
+// A fake but well-formed URI, so tests never need a real database password.
+const URI = 'mongodb://localhost:27017/trayline';
+
 describe('loadEnv', () => {
   it('applies safe defaults for local development', () => {
-    const env = loadEnv({});
+    const env = loadEnv({ MONGODB_URI: URI });
     expect(env).toMatchObject({
       NODE_ENV: 'development',
       PORT: 4000,
       LOG_LEVEL: 'info',
       CORS_ORIGINS: ['http://localhost:5173'],
       TRUST_PROXY: 0,
+      MONGODB_URI: URI,
     });
   });
 
   it('turns strings into the right types', () => {
     const env = loadEnv({
+      MONGODB_URI: URI,
       PORT: '8080',
       CORS_ORIGINS: 'https://a.com, https://b.com',
       TRUST_PROXY: '1',
@@ -25,22 +30,30 @@ describe('loadEnv', () => {
   });
 
   it('refuses to start with an invalid PORT', () => {
-    expect(() => loadEnv({ PORT: 'abc' })).toThrow(/PORT/);
-    expect(() => loadEnv({ PORT: '70000' })).toThrow(/PORT/);
+    expect(() => loadEnv({ MONGODB_URI: URI, PORT: 'abc' })).toThrow(/PORT/);
+    expect(() => loadEnv({ MONGODB_URI: URI, PORT: '70000' })).toThrow(/PORT/);
   });
 
   it('refuses a CORS origin that is not a URL', () => {
-    expect(() => loadEnv({ CORS_ORIGINS: 'not-a-url' })).toThrow(/CORS_ORIGINS/);
+    expect(() => loadEnv({ MONGODB_URI: URI, CORS_ORIGINS: 'not-a-url' })).toThrow(/CORS_ORIGINS/);
   });
 
   it('requires CORS_ORIGINS explicitly in production', () => {
-    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/CORS_ORIGINS is required/);
+    expect(() => loadEnv({ NODE_ENV: 'production', MONGODB_URI: URI })).toThrow(
+      /CORS_ORIGINS is required/,
+    );
     expect(() =>
-      loadEnv({ NODE_ENV: 'production', CORS_ORIGINS: 'https://trayline.app' }),
+      loadEnv({ NODE_ENV: 'production', MONGODB_URI: URI, CORS_ORIGINS: 'https://trayline.app' }),
     ).not.toThrow();
   });
 
+  it('requires MONGODB_URI outside tests, and checks its format', () => {
+    expect(() => loadEnv({})).toThrow(/MONGODB_URI is required/);
+    expect(() => loadEnv({ MONGODB_URI: 'postgres://x' })).toThrow(/MONGODB_URI/);
+    expect(() => loadEnv({ NODE_ENV: 'test' })).not.toThrow();
+  });
+
   it('returns a frozen object so config cannot be changed at runtime', () => {
-    expect(Object.isFrozen(loadEnv({}))).toBe(true);
+    expect(Object.isFrozen(loadEnv({ MONGODB_URI: URI }))).toBe(true);
   });
 });

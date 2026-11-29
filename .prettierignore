@@ -9,3 +9,6 @@ SPEC.md
 CLAUDE.md
 PLAN.md
 private/
+
+# Claude app local config
+.claude/

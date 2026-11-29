@@ -24,6 +24,11 @@ const EnvSchema = z.object({
   // Number of reverse proxies in front of the app (Render = 1). Needed so
   // rate limiting sees the real client IP, not the proxy's IP.
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  // MongoDB connection string. Required everywhere except tests (they use an in-memory DB).
+  MONGODB_URI: z
+    .string()
+    .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://')
+    .optional(),
 });
 
 /**
@@ -40,6 +45,9 @@ export function loadEnv(source = process.env) {
   const result = EnvSchema.safeParse(source);
   if (!result.success) {
     throw new Error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
+  }
+  if (result.data.NODE_ENV !== 'test' && !result.data.MONGODB_URI) {
+    throw new Error('Invalid environment variables:\n✖ MONGODB_URI is required');
   }
   return Object.freeze(result.data);
 }
