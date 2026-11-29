@@ -7,3 +7,4 @@ export { SlotBooking } from './SlotBooking.js';
 export { Order } from './Order.js';
 export { Invite } from './Invite.js';
 export { RefreshToken } from './RefreshToken.js';
+export { EmailToken } from './EmailToken.js';

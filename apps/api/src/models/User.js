@@ -33,7 +33,10 @@ const userSchema = new mongoose.Schema(
       },
     },
     emailVerified: { type: Boolean, default: false },
-    status: { type: String, enum: ['active', 'disabled'], default: 'active' },
+    // deleted = the user erased their account (DPDP): personal data wiped, record kept
+    // only so old orders still add up in revenue reports.
+    status: { type: String, enum: ['active', 'disabled', 'deleted'], default: 'active' },
+    deletedAt: Date,
     // When the user accepted the privacy notice (DPDP Act: consent must be recorded).
     consentAt: Date,
     noShowCount: { type: Number, default: 0, min: 0 },

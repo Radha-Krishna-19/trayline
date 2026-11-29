@@ -12,6 +12,7 @@ import { rejectMongoOperators } from './middleware/rejectMongoOperators.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
+import { createMailer } from './lib/mailer.js';
 
 /**
  * Build the Express app WITHOUT starting a server.
@@ -24,8 +25,15 @@ import { createApiRouter } from './routes/index.js';
  * @param {import('pino').Logger} deps.logger
  * @param {{ windowMs?: number, limit?: number }} [deps.rateLimitOptions]
  * @param {{ auth?: number, refresh?: number }} [deps.authLimits] stricter limits on auth routes
+ * @param {{ send: Function }} [deps.mailer] defaults to the right mailer for NODE_ENV
  */
-export function createApp({ env, logger, rateLimitOptions = {}, authLimits }) {
+export function createApp({
+  env,
+  logger,
+  rateLimitOptions = {},
+  authLimits,
+  mailer = createMailer(env, logger),
+}) {
   const app = express();
 
   // Behind Render's proxy, read the real client IP from X-Forwarded-For (for rate limiting).
@@ -81,7 +89,7 @@ export function createApp({ env, logger, rateLimitOptions = {}, authLimits }) {
   );
 
   // 8. Routes.
-  app.use('/api/v1', createApiRouter({ env, logger, limits: authLimits }));
+  app.use('/api/v1', createApiRouter({ env, logger, mailer, limits: authLimits }));
 
   // 9. Nothing matched → 404. Then the error handler, which must be LAST.
   app.use(notFound);
