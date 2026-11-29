@@ -217,7 +217,19 @@ export function createOrderService({ env, now = () => new Date() }) {
       const order = await findScoped(actor, orderId);
       if (!isStaff(actor) || order.status !== S.READY)
         throw badTransition(order.status, S.COLLECTED);
-      if (order.otpAttempts >= MAX_OTP_ATTEMPTS) {
+      // Claim ONE attempt atomically BEFORE checking the code ("attempts < 5, then +1"
+      // in a single step). Checking first and counting afterwards let 40 parallel
+      // guesses all be checked; now at most 5 guesses are ever compared.
+      const claimed = await Order.findOneAndUpdate(
+        {
+          _id: order._id,
+          orgId: actor.orgId,
+          status: S.READY,
+          otpAttempts: { $lt: MAX_OTP_ATTEMPTS },
+        },
+        { $inc: { otpAttempts: 1 } },
+      );
+      if (!claimed) {
         throw new AppError({
           status: 423,
           code: 'OTP_LOCKED',
@@ -225,7 +237,6 @@ export function createOrderService({ env, now = () => new Date() }) {
         });
       }
       if (!otpMatches(order._id.toString(), otpSecret, otp)) {
-        await Order.updateOne({ _id: order._id, orgId: actor.orgId }, { $inc: { otpAttempts: 1 } });
         throw new AppError({ status: 400, code: 'WRONG_OTP', message: 'That code is not right' });
       }
       return view(

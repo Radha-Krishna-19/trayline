@@ -37,7 +37,10 @@ export function createApiRouter({ env, logger, mailer, limits = {}, clock }) {
   const passes = createPatientPassService({ env });
   const vendors = createVendorService();
   const menu = createMenuService();
-  const checkout = createCheckoutService({ now: clock });
+  const checkout = createCheckoutService({
+    now: clock,
+    allowTestPayments: env.ALLOW_TEST_PAYMENTS,
+  });
   const orders = createOrderService({ env, now: clock });
   const strict = strictLimiter(limits.auth ?? 10);
 

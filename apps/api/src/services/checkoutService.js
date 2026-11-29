@@ -31,7 +31,7 @@ class CheckoutError extends AppError {}
 /**
  * @param {{ now?: () => Date }} [deps]
  */
-export function createCheckoutService({ now = () => new Date() } = {}) {
+export function createCheckoutService({ now = () => new Date(), allowTestPayments = true } = {}) {
   /** Who is the customer, and what may they order? Handles "ward staff for a patient". */
   async function resolveCustomer(actor, input) {
     if (input.forPatientId) {
@@ -273,17 +273,13 @@ export function createCheckoutService({ now = () => new Date() } = {}) {
         });
       }
 
-      // 3. Abuse limit: max 3 active orders (stops slot hoarding with "pay at counter").
-      const active = await Order.countDocuments({
-        orgId: actor.orgId,
-        customerId: customer._id,
-        status: { $in: ACTIVE_STATUSES },
-      });
-      if (active + input.orders.length > MAX_ACTIVE_ORDERS) {
-        throw conflict(
-          'TOO_MANY_ACTIVE_ORDERS',
-          `You can have at most ${MAX_ACTIVE_ORDERS} active orders`,
-        );
+      // 3. Test payments are a demo feature: switched off in production.
+      if (input.paymentMethod === 'test_payment' && !allowTestPayments) {
+        throw new AppError({
+          status: 400,
+          code: 'PAYMENT_NOT_ALLOWED',
+          message: 'Test payments are disabled here',
+        });
       }
 
       const [org, dietCode] = await Promise.all([
@@ -294,6 +290,29 @@ export function createCheckoutService({ now = () => new Date() } = {}) {
       try {
         await mongoose.connection.transaction(async (session) => {
           created.length = 0; // the driver may retry the whole callback on a transient error
+
+          // Abuse limit: max 3 active orders. Checked INSIDE the transaction, after
+          // "touching" the customer's own record: two checkouts by the same customer
+          // at the same moment now both write that record, MongoDB reports a write
+          // conflict, one transaction retries, and its retry SEES the other's orders.
+          // (A count before the transaction let 8 parallel checkouts all pass.)
+          await User.updateOne(
+            { _id: customer._id, orgId: actor.orgId },
+            { $inc: { checkoutSeq: 1 } },
+            { session },
+          );
+          const active = await Order.countDocuments({
+            orgId: actor.orgId,
+            customerId: customer._id,
+            status: { $in: ACTIVE_STATUSES },
+          }).session(session);
+          if (active + input.orders.length > MAX_ACTIVE_ORDERS) {
+            throw new CheckoutError({
+              status: 409,
+              code: 'TOO_MANY_ACTIVE_ORDERS',
+              message: `You can have at most ${MAX_ACTIVE_ORDERS} active orders`,
+            });
+          }
           for (const vendorOrder of input.orders) {
             const priced = await priceVendorOrder({
               orgId: actor.orgId,

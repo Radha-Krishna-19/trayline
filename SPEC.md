@@ -58,7 +58,7 @@ A user belongs to exactly one org in v1 (multi-org membership is [v3]). The firs
 9. **Pickup OTP:** a 4-digit code (never stored: derived with an HMAC of the order id and a server secret, so the database holds no codes) plus a QR of it, shown to the customer when READY. Staff verify it to mark COLLECTED. Limited attempts.
 10. **Live updates (Socket.IO):** customers see their order status live; the kitchen sees new orders live. Sockets are authenticated; rooms are per vendor and per user, scoped by org.
 11. **Kitchen display screen:** a tablet-first big-ticket view with columns per status, tap to advance, sound on a new order, auto-reconnect.
-12. **Payments:** mock only. "Pay at counter" plus a fake "test payment" step. The design allows a real gateway later.
+12. **Payments:** mock only (the "test payment" option is switched off in production unless `ALLOW_TEST_PAYMENTS=true`). "Pay at counter" plus a fake "test payment" step. The design allows a real gateway later.
 13. **Customer:** order history, re-order, spending totals (day/week/month).
 14. **Basic analytics** (org admin + vendor manager): revenue, order count, average order value, top items, orders per hour.
 15. **Email:** verification, invites, password reset (dev: logged to console or Ethereal; prod: a provider such as Resend).

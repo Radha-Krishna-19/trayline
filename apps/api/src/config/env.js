@@ -38,6 +38,9 @@ const EnvSchema = z.object({
   // Email sending (production only): Resend API key and the "From" address.
   RESEND_API_KEY: z.string().min(10).optional(),
   MAIL_FROM: z.string().min(3).default('Trayline <no-reply@localhost>'),
+  // The fake "test payment" button (marks orders paid with no real money).
+  // Defaults to ON outside production and OFF in production (see loadEnv).
+  ALLOW_TEST_PAYMENTS: z.enum(['true', 'false']).optional(),
 });
 
 // Used ONLY when NODE_ENV=test, so tests run without real secrets.
@@ -92,6 +95,9 @@ export function loadEnv(source = process.env) {
   }
   return Object.freeze({
     ...env,
+    ALLOW_TEST_PAYMENTS: env.ALLOW_TEST_PAYMENTS
+      ? env.ALLOW_TEST_PAYMENTS === 'true'
+      : env.NODE_ENV !== 'production',
     JWT_ACCESS_SECRET: env.JWT_ACCESS_SECRET ?? (isTest ? TEST_JWT_SECRET : undefined),
   });
 }
