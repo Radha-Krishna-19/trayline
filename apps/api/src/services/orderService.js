@@ -39,7 +39,7 @@ function scopeFilter(actor) {
 /**
  * @param {{ env: { JWT_ACCESS_SECRET: string }, now?: () => Date }} deps
  */
-export function createOrderService({ env, now = () => new Date() }) {
+export function createOrderService({ env, realtime, now = () => new Date() }) {
   const otpSecret = env.JWT_ACCESS_SECRET;
 
   /** Customer view includes the pickup OTP once READY; staff views never do. */
@@ -73,6 +73,12 @@ export function createOrderService({ env, now = () => new Date() }) {
       v.pickupOtp = pickupOtp(order._id.toString(), otpSecret);
     }
     return v;
+  }
+
+  /** Tell live screens (after the change is saved), then answer the caller. */
+  function published(order, actor) {
+    realtime?.orderChanged(order);
+    return view(order, actor);
   }
 
   async function findScoped(actor, orderId) {
@@ -133,7 +139,7 @@ export function createOrderService({ env, now = () => new Date() }) {
       { _id: 1, customerId: 1 },
     );
     for (const o of stale) {
-      const res = await Order.updateOne(
+      const expired = await Order.findOneAndUpdate(
         { _id: o._id, orgId, status: S.READY },
         {
           $set: { status: S.EXPIRED },
@@ -141,8 +147,10 @@ export function createOrderService({ env, now = () => new Date() }) {
             statusHistory: { status: S.EXPIRED, at: now(), reason: 'not collected in time' },
           },
         },
+        { returnDocument: 'after' },
       );
-      if (res.modifiedCount === 1) {
+      if (expired) {
+        realtime?.orderChanged(expired);
         await User.updateOne({ _id: o.customerId, orgId }, { $inc: { noShowCount: 1 } });
       }
     }
@@ -176,7 +184,7 @@ export function createOrderService({ env, now = () => new Date() }) {
       const order = await findScoped(actor, orderId);
       if (!isStaff(actor) || !canTransition(order.status, to, 'staff'))
         throw badTransition(order.status, to);
-      return view(await transition(actor, order, to), actor);
+      return published(await transition(actor, order, to), actor);
     },
 
     /** Undo a kitchen mis-tap within 10 seconds (same person, last step only). */
@@ -188,7 +196,7 @@ export function createOrderService({ env, now = () => new Date() }) {
       if (!isStaff(actor) || !back || !recent || !last.by?.equals(actor.id) || last.undo) {
         throw new AppError({ status: 409, code: 'CANNOT_UNDO', message: 'Nothing to undo' });
       }
-      return view(await transition(actor, order, back, { undo: true }), actor);
+      return published(await transition(actor, order, back, { undo: true }), actor);
     },
 
     /** Customer (only while PLACED) or staff (PLACED/PREPARING). Gives back slot + stock. */
@@ -209,7 +217,7 @@ export function createOrderService({ env, now = () => new Date() }) {
         updated = await transition(actor, order, S.CANCELLED, { reason, session });
         await release(order, session);
       });
-      return view(updated, actor);
+      return published(updated, actor);
     },
 
     /** Pickup: staff types the OTP the customer shows. Limited attempts. */
@@ -239,7 +247,7 @@ export function createOrderService({ env, now = () => new Date() }) {
       if (!otpMatches(order._id.toString(), otpSecret, otp)) {
         throw new AppError({ status: 400, code: 'WRONG_OTP', message: 'That code is not right' });
       }
-      return view(
+      return published(
         await transition(actor, order, S.COLLECTED, { extra: { 'payment.status': 'paid' } }),
         actor,
       );
@@ -258,7 +266,7 @@ export function createOrderService({ env, now = () => new Date() }) {
           message: 'Only a manager can hand over without the code',
         });
       }
-      return view(
+      return published(
         await transition(actor, order, S.COLLECTED, {
           reason: `override: ${reason}`,
           extra: { 'payment.status': 'paid' },

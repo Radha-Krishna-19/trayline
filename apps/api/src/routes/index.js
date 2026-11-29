@@ -28,7 +28,7 @@ import { createOrderService } from '../services/orderService.js';
  * (dependency injection: routers don't create their own dependencies, so
  * tests can swap any of them, e.g. the mailer).
  */
-export function createApiRouter({ env, logger, mailer, limits = {}, clock }) {
+export function createApiRouter({ env, logger, mailer, limits = {}, clock, realtime }) {
   const account = createAccountService({ env, logger, mailer });
   const auth = createAuthService({ env, logger, accountService: account });
   const orgs = createOrgService({ env, logger, mailer, accountService: account });
@@ -40,8 +40,9 @@ export function createApiRouter({ env, logger, mailer, limits = {}, clock }) {
   const checkout = createCheckoutService({
     now: clock,
     allowTestPayments: env.ALLOW_TEST_PAYMENTS,
+    realtime,
   });
-  const orders = createOrderService({ env, now: clock });
+  const orders = createOrderService({ env, realtime, now: clock });
   const strict = strictLimiter(limits.auth ?? 10);
 
   const { applyRouter, ownRouter } = createOrgRouters({ env, orgs, strict });
