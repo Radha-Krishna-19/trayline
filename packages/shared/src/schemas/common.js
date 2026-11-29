@@ -36,3 +36,23 @@ export const linkToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid or exp
 
 /** Route params like /users/:id. */
 export const idParams = z.strictObject({ id: objectId });
+
+/**
+ * Build a PATCH schema from a CREATE schema: every field optional, and NO defaults.
+ * Why: `.partial()` keeps `.default()`s, so `PATCH { openSignup: true }` would
+ * quietly reset every other defaulted field (e.g. wipe the email domains).
+ * @param {z.ZodObject} createSchema
+ * @param {string[]} [omit] fields that can never change after creation (e.g. slug)
+ */
+export function updateSchemaFrom(createSchema, omit = []) {
+  const shape = {};
+  for (const [key, field] of Object.entries(createSchema.shape)) {
+    if (omit.includes(key)) continue;
+    let f = field;
+    while (f instanceof z.ZodDefault) f = f.unwrap(); // strip the default
+    shape[key] = f.optional();
+  }
+  return z
+    .strictObject(shape)
+    .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+}

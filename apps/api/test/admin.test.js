@@ -416,3 +416,14 @@ describe('user management', () => {
 beforeAll(async () => {
   await EmailToken.init();
 });
+
+describe('regression: PATCH must not reset other fields', () => {
+  it('turning on visitor sign-up keeps the college email domains and timezone', async () => {
+    const admin = await loginAs(amritaAdmin, amrita);
+    await send(admin, 'patch', '/api/v1/org', { openSignup: true });
+    const org = await Org.findById(amrita._id);
+    expect(org.allowedEmailDomains).toEqual(['cb.amrita.edu']);
+    expect(org.timezone).toBe('Asia/Kolkata');
+    await send(admin, 'patch', '/api/v1/org', { openSignup: false });
+  });
+});

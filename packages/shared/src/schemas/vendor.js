@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { calendarDate, imageUrl, name, slug, timeOfDay } from './common.js';
+import { calendarDate, imageUrl, name, slug, timeOfDay, updateSchemaFrom } from './common.js';
 
 /**
  * One opening window. day: 0 = Sunday … 6 = Saturday (the day it OPENS).
@@ -39,4 +39,5 @@ export const vendorCreateSchema = z.strictObject({
   isActive: z.boolean().default(true),
 });
 
-export const vendorUpdateSchema = vendorCreateSchema.partial();
+/** The slug can't change: it's printed in the vendor's QR code (/o/:org/v/:vendor). */
+export const vendorUpdateSchema = updateSchemaFrom(vendorCreateSchema, ['slug']);

@@ -48,7 +48,7 @@ A user belongs to exactly one org in v1 (multi-org membership is [v3]). The firs
 ## 4. Features
 ### v1
 1. **Orgs, venues, vendors:** org → vendors (kitchens/stalls). Slug-based URLs.
-2. **Menus:** items with name, description, price (stored as **integer paise**, never floats), image, category, veg/non-veg, **allergen and diet tags** (vegan, gluten, nuts, dairy, egg, jain…), availability toggle, **daily stock limit** (auto sold-out at 0, resets daily at the vendor's opening time).
+2. **Menus:** items with name, description, price (stored as **integer paise**, never floats), image, category, veg/non-veg, **allergen and diet tags** (vegan, gluten, nuts, dairy, egg, jain…), availability toggle, **daily stock limit** (auto sold-out at 0, resets daily; v1 refills lazily on the first read of each new local day in the org's timezone, so no midnight job is needed). Images are https URLs in v1; file upload (with type/size limits) comes with deployment storage.
 3. **Operating hours and holidays** per vendor (timezone stored per org, default `Asia/Kolkata`). No ordering when closed.
 4. **Cart across multiple vendors** in the same org → checkout creates one order per vendor.
 5. **Pickup slots with capacity:** each vendor has a slot length (default 10 min), capacity per slot and minimum lead time. The customer picks a slot; full slots are disabled. Booking must be **race-safe**: two simultaneous checkouts can never exceed capacity (atomic conditional update or transaction).

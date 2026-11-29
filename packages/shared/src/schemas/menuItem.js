@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DIET_CODES, DIET_TAGS } from '../constants.js';
-import { imageUrl, name, objectId, paise } from './common.js';
+import { imageUrl, name, objectId, paise, slug, updateSchemaFrom } from './common.js';
 
 export const menuItemCreateSchema = z.strictObject({
   vendorId: objectId,
@@ -25,7 +25,17 @@ export const menuItemCreateSchema = z.strictObject({
 });
 
 /** vendorId can't change: an item never moves to another kitchen. */
-export const menuItemUpdateSchema = menuItemCreateSchema.omit({ vendorId: true }).partial();
+export const menuItemUpdateSchema = updateSchemaFrom(menuItemCreateSchema, ['vendorId']);
 
 /** Kitchen staff may ONLY toggle availability (SPEC §3). */
 export const stockToggleSchema = z.strictObject({ isAvailable: z.boolean() });
+
+/** Kitchen corrects today's remaining count (e.g. after walk-in counter sales). */
+export const stockAdjustSchema = z.strictObject({ stockLeft: z.number().int().min(0).max(10_000) });
+
+/** GET /menu-items?vendorId=… */
+export const menuListQuerySchema = z.strictObject({ vendorId: objectId });
+
+/** Public QR menu URLs: /public/orgs/:orgSlug(/vendors/:vendorSlug) */
+export const publicOrgParams = z.strictObject({ orgSlug: slug });
+export const publicVendorParams = z.strictObject({ orgSlug: slug, vendorSlug: slug });

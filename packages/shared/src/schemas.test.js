@@ -164,3 +164,20 @@ describe('otpVerifySchema', () => {
     expect(() => otpVerifySchema.parse({ otp: 4242 })).toThrow();
   });
 });
+
+describe('update (PATCH) schemas never fill in defaults', () => {
+  it('changing one org field leaves every other field untouched', async () => {
+    const { orgUpdateSchema, vendorUpdateSchema, menuItemUpdateSchema } =
+      await import('./index.js');
+    expect(orgUpdateSchema.parse({ openSignup: true })).toEqual({ openSignup: true });
+    expect(vendorUpdateSchema.parse({ slotCapacity: 25 })).toEqual({ slotCapacity: 25 });
+    expect(menuItemUpdateSchema.parse({ pricePaise: 6500 })).toEqual({ pricePaise: 6500 });
+  });
+
+  it('still validates, still refuses immutable fields and empty updates', async () => {
+    const { orgUpdateSchema, vendorUpdateSchema } = await import('./index.js');
+    expect(() => vendorUpdateSchema.parse({ slotCapacity: 0 })).toThrow();
+    expect(() => vendorUpdateSchema.parse({ slug: 'renamed' })).toThrow();
+    expect(() => orgUpdateSchema.parse({})).toThrow(/Nothing to update/);
+  });
+});
