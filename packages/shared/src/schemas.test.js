@@ -1,0 +1,141 @@
+import { describe, it, expect } from 'vitest';
+import {
+  orgCreateSchema,
+  registerSchema,
+  vendorCreateSchema,
+  menuItemCreateSchema,
+  checkoutSchema,
+  otpVerifySchema,
+} from './index.js';
+
+const ID = '665f1b2c3d4e5f6a7b8c9d0e';
+
+describe('orgCreateSchema', () => {
+  it('accepts a valid org and fills defaults', () => {
+    const org = orgCreateSchema.parse({ name: 'Amrita CBE', slug: 'amrita-cbe', type: 'college' });
+    expect(org).toMatchObject({ timezone: 'Asia/Kolkata', allowedEmailDomains: [] });
+  });
+
+  it('lowercases email domains and rejects bad ones', () => {
+    const org = orgCreateSchema.parse({
+      name: 'A',
+      slug: 'a1',
+      type: 'college',
+      allowedEmailDomains: ['CB.Students.Amrita.EDU'],
+    });
+    expect(org.allowedEmailDomains).toEqual(['cb.students.amrita.edu']);
+    expect(() =>
+      orgCreateSchema.parse({
+        name: 'A',
+        slug: 'a1',
+        type: 'college',
+        allowedEmailDomains: ['@x'],
+      }),
+    ).toThrow();
+  });
+
+  it('rejects unknown timezones, bad slugs and unknown fields', () => {
+    const base = { name: 'A', slug: 'a1', type: 'college' };
+    expect(() => orgCreateSchema.parse({ ...base, timezone: 'Mars/Base' })).toThrow();
+    expect(() => orgCreateSchema.parse({ ...base, slug: 'Has Spaces' })).toThrow();
+    expect(() => orgCreateSchema.parse({ ...base, ownerId: ID })).toThrow();
+  });
+});
+
+describe('registerSchema', () => {
+  const valid = {
+    orgSlug: 'amrita-cbe',
+    name: 'Ravi',
+    email: ' Ravi@CB.Amrita.edu ',
+    password: 'longenough1',
+  };
+
+  it('normalises the email (trim + lowercase)', () => {
+    expect(registerSchema.parse(valid).email).toBe('ravi@cb.amrita.edu');
+  });
+
+  it('rejects short passwords', () => {
+    expect(() => registerSchema.parse({ ...valid, password: 'short' })).toThrow();
+  });
+
+  it('mass assignment: a client cannot choose its own role', () => {
+    expect(() => registerSchema.parse({ ...valid, role: 'org_admin' })).toThrow();
+  });
+});
+
+describe('vendorCreateSchema', () => {
+  it('fills slot defaults (10-min slots, capacity 10, 15-min lead)', () => {
+    const v = vendorCreateSchema.parse({ name: 'Dosa Corner', slug: 'dosa-corner' });
+    expect(v).toMatchObject({ slotMinutes: 10, slotCapacity: 10, minLeadMinutes: 15 });
+  });
+
+  it('rejects opening hours where close is before open', () => {
+    expect(() =>
+      vendorCreateSchema.parse({
+        name: 'X',
+        slug: 'x1',
+        hours: [{ day: 1, open: '18:00', close: '09:00' }],
+      }),
+    ).toThrow(/close must be after open/);
+  });
+});
+
+describe('menuItemCreateSchema', () => {
+  const valid = {
+    vendorId: ID,
+    name: 'Masala Dosa',
+    pricePaise: 6000,
+    category: 'Dosa',
+    isVeg: true,
+  };
+
+  it('accepts integer paise', () => {
+    expect(menuItemCreateSchema.parse(valid).pricePaise).toBe(6000);
+  });
+
+  it('rejects float prices (money is never a float)', () => {
+    expect(() => menuItemCreateSchema.parse({ ...valid, pricePaise: 60.5 })).toThrow();
+  });
+
+  it('rejects unknown diet tags and duplicates', () => {
+    expect(() => menuItemCreateSchema.parse({ ...valid, tags: ['halal-ish'] })).toThrow();
+    expect(() => menuItemCreateSchema.parse({ ...valid, tags: ['vegan', 'vegan'] })).toThrow();
+  });
+});
+
+describe('checkoutSchema', () => {
+  const order = {
+    vendorId: ID,
+    slotStart: '2026-12-01T12:30:00+05:30',
+    items: [{ menuItemId: ID, qty: 2 }],
+  };
+
+  it('accepts a valid checkout', () => {
+    expect(() => checkoutSchema.parse({ orders: [order], paymentMethod: 'counter' })).not.toThrow();
+  });
+
+  it('price tampering: the client cannot send prices', () => {
+    expect(() =>
+      checkoutSchema.parse({
+        orders: [{ ...order, items: [{ menuItemId: ID, qty: 1, pricePaise: 1 }] }],
+        paymentMethod: 'counter',
+      }),
+    ).toThrow();
+  });
+
+  it('rejects zero/huge quantities, duplicate lines and duplicate vendors', () => {
+    const p = (o) => () => checkoutSchema.parse({ orders: o, paymentMethod: 'counter' });
+    expect(p([{ ...order, items: [{ menuItemId: ID, qty: 0 }] }])).toThrow();
+    expect(p([{ ...order, items: [{ menuItemId: ID, qty: 500 }] }])).toThrow();
+    expect(p([{ ...order, items: [order.items[0], order.items[0]] }])).toThrow();
+    expect(p([order, order])).toThrow();
+  });
+});
+
+describe('otpVerifySchema', () => {
+  it('accepts exactly 4 digits, keeping leading zeros', () => {
+    expect(otpVerifySchema.parse({ otp: '0042' }).otp).toBe('0042');
+    expect(() => otpVerifySchema.parse({ otp: '42' })).toThrow();
+    expect(() => otpVerifySchema.parse({ otp: 4242 })).toThrow();
+  });
+});

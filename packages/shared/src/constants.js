@@ -1,4 +1,4 @@
-// Values used by both the API and the web app. One source of truth (SPEC.md §3, §4.8).
+// Values used by both the API and the web app. One source of truth (SPEC.md §3, §4, §5).
 // Object.freeze stops anyone from changing them at runtime by accident.
 
 /** User roles, from most to least privileged. */
@@ -9,6 +9,9 @@ export const ROLES = Object.freeze({
   KITCHEN_STAFF: 'kitchen_staff',
   CUSTOMER: 'customer',
 });
+
+/** Roles that belong to ONE vendor and must have a vendorId. */
+export const VENDOR_ROLES = Object.freeze([ROLES.VENDOR_MANAGER, ROLES.KITCHEN_STAFF]);
 
 /** Every status an order can be in. Allowed transitions are NOT defined here (Phase 6). */
 export const ORDER_STATUS = Object.freeze({
@@ -29,3 +32,28 @@ export const ORG_TYPES = Object.freeze([
   'event',
   'other',
 ]);
+
+/** Allergen and diet tags on menu items (SPEC.md §4.2). */
+export const DIET_TAGS = Object.freeze([
+  'vegan',
+  'jain',
+  'gluten',
+  'nuts',
+  'dairy',
+  'egg',
+  'soy',
+  'spicy',
+]);
+
+/** Payment is mocked in v1 (SPEC.md §4.12). */
+export const PAYMENT_METHODS = Object.freeze(['counter', 'test_payment']);
+export const PAYMENT_STATUS = Object.freeze(['pending', 'paid', 'refunded']);
+
+/** Limits shared by API validation and web forms. */
+export const LIMITS = Object.freeze({
+  MAX_ITEM_QTY: 20,
+  MAX_ITEMS_PER_ORDER: 30,
+  MAX_PRICE_PAISE: 10_000_00, // ₹10,000 per item: anything above is surely a typo
+  PASSWORD_MIN: 10,
+  PASSWORD_MAX: 128, // bcrypt only uses the first 72 bytes; cap length to stop abuse
+});
