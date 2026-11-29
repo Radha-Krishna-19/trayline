@@ -29,7 +29,14 @@ const EnvSchema = z.object({
     .string()
     .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://')
     .optional(),
+  // Signs the 15-minute access tokens. Long and random; never the same in two environments.
+  JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
+  // bcrypt work factor: each +1 doubles the time to hash (and to brute-force).
+  BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
 });
+
+// Used ONLY when NODE_ENV=test, so tests run without real secrets.
+const TEST_JWT_SECRET = 'test-only-secret-test-only-secret-0123456789';
 
 /**
  * Validate and freeze the environment.
@@ -46,8 +53,21 @@ export function loadEnv(source = process.env) {
   if (!result.success) {
     throw new Error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
   }
-  if (result.data.NODE_ENV !== 'test' && !result.data.MONGODB_URI) {
-    throw new Error('Invalid environment variables:\n✖ MONGODB_URI is required');
+  const env = result.data;
+  const isTest = env.NODE_ENV === 'test';
+  const missing = ['MONGODB_URI', 'JWT_ACCESS_SECRET'].filter((key) => !isTest && !env[key]);
+  if (missing.length > 0) {
+    throw new Error(
+      `Invalid environment variables:\n${missing.map((k) => `✖ ${k} is required`).join('\n')}`,
+    );
   }
-  return Object.freeze(result.data);
+  if (env.NODE_ENV === 'production' && env.BCRYPT_ROUNDS < 12) {
+    throw new Error(
+      'Invalid environment variables:\n✖ BCRYPT_ROUNDS must be at least 12 in production',
+    );
+  }
+  return Object.freeze({
+    ...env,
+    JWT_ACCESS_SECRET: env.JWT_ACCESS_SECRET ?? (isTest ? TEST_JWT_SECRET : undefined),
+  });
 }

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DIET_TAGS } from '@trayline/shared';
+import { DIET_CODES, DIET_TAGS } from '@trayline/shared';
 import { tenantPlugin } from '../db/tenantPlugin.js';
 
 // null is allowed (it means "unlimited" for stock); any number must be whole.
@@ -20,6 +20,12 @@ const menuItemSchema = new mongoose.Schema(
     category: { type: String, required: true, trim: true },
     isVeg: { type: Boolean, required: true },
     tags: { type: [String], enum: DIET_TAGS, default: [] },
+    // Hospital diet codes this item is safe for; checked at checkout for patient passes.
+    suitableDiets: {
+      type: [String],
+      enum: DIET_CODES.filter((c) => c !== 'nil_by_mouth'),
+      default: ['normal'],
+    },
     dailyStock: { type: Number, default: null, min: 0, validate: integer }, // null = unlimited
     stockLeft: { type: Number, default: null, min: 0, validate: integer },
     stockResetAt: Date, // when stockLeft was last refilled to dailyStock

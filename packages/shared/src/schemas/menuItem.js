@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DIET_TAGS } from '../constants.js';
+import { DIET_CODES, DIET_TAGS } from '../constants.js';
 import { imageUrl, name, objectId, paise } from './common.js';
 
 export const menuItemCreateSchema = z.strictObject({
@@ -15,6 +15,11 @@ export const menuItemCreateSchema = z.strictObject({
     .max(DIET_TAGS.length)
     .default([])
     .refine((t) => new Set(t).size === t.length, 'Duplicate tags'),
+  // Hospital diet codes this item is safe for. nil_by_mouth is never allowed here.
+  suitableDiets: z
+    .array(z.enum(DIET_CODES.filter((c) => c !== 'nil_by_mouth')))
+    .default(['normal'])
+    .refine((d) => new Set(d).size === d.length, 'Duplicate diet codes'),
   dailyStock: z.number().int().min(0).max(10_000).nullable().default(null), // null = unlimited
   isAvailable: z.boolean().default(true),
 });

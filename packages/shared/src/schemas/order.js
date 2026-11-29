@@ -22,6 +22,8 @@ const vendorOrder = z.strictObject({
     .refine((lines) => new Set(lines.map((l) => l.menuItemId)).size === lines.length, {
       message: 'Each item may appear only once; use qty instead',
     }),
+  // e.g. "less spicy". Plain text, shown escaped in the kitchen screen.
+  note: z.string().trim().max(140).optional(),
 });
 
 /** Checkout of a cart that may span several vendors → one order per vendor (SPEC §4.4). */

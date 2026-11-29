@@ -6,6 +6,9 @@ node_modules/
 .env.*
 !.env.example
 
+# Local development database files
+.data/
+
 # Build output
 dist/
 build/

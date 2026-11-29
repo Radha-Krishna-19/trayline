@@ -23,6 +23,29 @@ describe('Org', () => {
     expect(hospital.publicBrowsing).toBe(false);
   });
 
+  it('new orgs start pending; open sign-up defaults on for hospitals, off for colleges', () => {
+    expect(amrita.status).toBe('pending');
+    expect(amrita.openSignup).toBe(false);
+    expect(hospital.openSignup).toBe(true);
+  });
+
+  it('domain matching is exact; open sign-up makes everyone else a visitor', () => {
+    const org = new Org({ name: 'X', slug: 'x1', type: 'college' });
+    org.allowedEmailDomains = ['cb.students.amrita.edu'];
+    expect(org.selfSignupRoute('a@cb.students.amrita.edu')).toBe('domain');
+    expect(org.selfSignupRoute('a@students.amrita.edu')).toBeNull();
+    expect(org.selfSignupRoute('a@gmail.com')).toBeNull();
+    org.openSignup = true;
+    expect(org.selfSignupRoute('a@gmail.com')).toBe('open');
+  });
+
+  it('slug cannot be changed after creation (printed QR codes must keep working)', async () => {
+    amrita.slug = 'renamed';
+    await amrita.save();
+    const fresh = await Org.findById(amrita._id);
+    expect(fresh.slug).toBe('amrita-cbe');
+  });
+
   it('slug is unique across the platform', async () => {
     await expect(Org.create({ name: 'Dup', slug: 'amrita-cbe', type: 'office' })).rejects.toThrow(
       /duplicate key/,
@@ -46,7 +69,12 @@ describe('Vendor', () => {
 });
 
 describe('User', () => {
-  const base = { name: 'Ravi', email: 'ravi@x.com', passwordHash: 'hash-placeholder' };
+  const base = {
+    name: 'Ravi',
+    email: 'ravi@x.com',
+    passwordHash: 'hash-placeholder',
+    joinedVia: 'seed',
+  };
 
   it('same email may exist once per org', async () => {
     await User.create({ ...base, orgId: amrita._id });
@@ -62,6 +90,23 @@ describe('User', () => {
     );
     expect(withHash.passwordHash).toBe('hash-placeholder');
     expect(JSON.stringify(withHash)).not.toContain('hash-placeholder');
+  });
+
+  it('patient accounts need no email or password; two of them do not collide', async () => {
+    const patient = {
+      orgId: hospital._id,
+      name: 'Bed 12',
+      kind: 'patient',
+      joinedVia: 'patient_pass',
+    };
+    await User.create(patient);
+    await expect(User.create({ ...patient, name: 'Bed 13' })).resolves.toBeTruthy();
+  });
+
+  it('members still need an email and a password', async () => {
+    await expect(
+      User.create({ orgId: amrita._id, name: 'No Email', joinedVia: 'seed' }),
+    ).rejects.toThrow(/email/);
   });
 
   it('vendor staff must have a vendorId', async () => {

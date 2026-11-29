@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
-import { buildTestApp } from './helpers.js';
+import { buildTestApp, ORIGIN } from './helpers.js';
 
-const app = buildTestApp();
+const { app } = buildTestApp();
 
 describe('GET /api/v1/health', () => {
   it('returns 200 { status: "ok" } as JSON', async () => {
@@ -65,6 +65,7 @@ describe('error responses', () => {
   it('returns 400 INVALID_JSON for a malformed body', async () => {
     const res = await request(app)
       .post('/api/v1/health')
+      .set('Origin', ORIGIN)
       .set('Content-Type', 'application/json')
       .send('{"broken": ');
     expect(res.status).toBe(400);
@@ -74,6 +75,7 @@ describe('error responses', () => {
   it('returns 413 for a body over 100 kb', async () => {
     const res = await request(app)
       .post('/api/v1/health')
+      .set('Origin', ORIGIN)
       .send({ big: 'x'.repeat(110 * 1024) });
     expect(res.status).toBe(413);
     expect(res.body.error.code).toBe('PAYLOAD_TOO_LARGE');
@@ -84,6 +86,7 @@ describe('NoSQL injection guard', () => {
   it('rejects a body containing a $ operator', async () => {
     const res = await request(app)
       .post('/api/v1/health')
+      .set('Origin', ORIGIN)
       .send({ email: { $ne: null } });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_INPUT');
@@ -103,7 +106,7 @@ describe('NoSQL injection guard', () => {
 
 describe('rate limiting', () => {
   it('returns 429 after the limit is reached', async () => {
-    const limited = buildTestApp({ rateLimitOptions: { limit: 2 } });
+    const { app: limited } = buildTestApp({ rateLimitOptions: { limit: 2 } });
     await request(limited).get('/api/v1/health');
     await request(limited).get('/api/v1/health');
     const res = await request(limited).get('/api/v1/health');

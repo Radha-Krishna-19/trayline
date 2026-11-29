@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { ROLES, ORDER_STATUS, ORG_TYPES } from './index.js';
 
 describe('shared constants', () => {
-  it('has exactly the five roles from SPEC §3', () => {
+  it('has exactly the six roles from SPEC §3', () => {
     expect(Object.values(ROLES)).toEqual([
       'platform_admin',
       'org_admin',
+      'front_desk',
       'vendor_manager',
       'kitchen_staff',
       'customer',

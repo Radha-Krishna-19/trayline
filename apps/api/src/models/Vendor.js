@@ -17,12 +17,15 @@ const vendorSchema = new mongoose.Schema(
     slug: { type: String, required: true, lowercase: true, trim: true },
     description: { type: String, default: '', maxlength: 500 },
     imageUrl: String,
-    hours: { type: [hoursSchema], default: [] },
+    fssaiLicence: String, // shown on the menu (FSSAI requires food businesses to display it)
+    hours: { type: [hoursSchema], default: [] }, // close < open means "past midnight"
     holidays: { type: [String], default: [] }, // "YYYY-MM-DD", a date with no timezone confusion
     slotMinutes: { type: Number, default: 10, min: 5, max: 60 },
     slotCapacity: { type: Number, default: 10, min: 1 },
     minLeadMinutes: { type: Number, default: 15, min: 0 },
     isActive: { type: Boolean, default: true },
+    // "Pause new orders" button: the kitchen is overwhelmed, existing orders continue.
+    ordersPaused: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
