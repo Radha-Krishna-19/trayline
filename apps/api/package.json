@@ -21,8 +21,8 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
-    "jose": "^6.2.18",
-    "mongoose": "^9.13.1",
+    "jose": "^6.3.1",
+    "mongoose": "^9.13.3",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "zod": "^4.6.7"
